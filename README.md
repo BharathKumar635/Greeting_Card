@@ -2,40 +2,54 @@
 
 A full-stack, real-time two-player digital greeting card game built with React, TypeScript, Tailwind CSS, Express, Socket.IO, PostgreSQL, and Prisma ORM.
 
-Each player starts with an independently shuffled 50-card pack featuring **Tollywood Heroes**, **Tollywood Heroines**, and **Animated Characters**. Players take turns drawing cards onto their bench. When a player places a card whose character matches the opponent's active bench card, they win the round, collect **only the two displayed bench cards**, and both benches clear for the next draw.
+Each player starts with an independently shuffled 50-card pack featuring **Tollywood Heroes**, **Tollywood Heroines**, and **Animated Characters**. Players take turns clicking **NEXT CARD** to place cards onto one shared central overlapping card stack. When a newly played card matches the character of the opponent's most recently played card in the round, a synchronized **MATCH FOUND!** popup appears on both screens and only the round winner can click **GET** to collect the opponent's accumulated pile and return their own played cards to their pack.
 
 ---
 
 ## Prerequisites
 
-- **Node.js** `>= 20.x` (tested on Node 24)
+**Local Node.js Development**
+- **Node.js** `>= 20.x` (tested on Node 24; Docker images use Node 22 LTS)
 - **npm** `>= 10.x`
-- **PostgreSQL** `>= 15.x` running locally on port `5432`
+- **PostgreSQL** `>= 15.x`
 - **Git**
+
+**Docker Setup**
+- **Docker** (`>= 24.x`)
+- **Docker Compose** (`v2+`)
 
 ---
 
-## Project Structure
+## Project Architecture
 
 ```text
 GreetingCard/
+├── .github/
+│   └── workflows/
+│       └── ci-cd.yml        # GitHub Actions CI pipeline (tests, typecheck, build, Docker build)
 ├── client/                  # React + TypeScript + Vite + Tailwind CSS + Socket.IO Client
+│   ├── Dockerfile           # Multi-stage Vite build -> Nginx production server
+│   ├── .dockerignore
+│   ├── nginx.conf           # Serves SPA + proxies /api/ and /socket.io/ (WebSockets) to backend
 │   ├── public/cards/        # Local SVG character card illustrations
 │   └── src/
-│       ├── components/      # PlayerZone, CardPackStack, GreetingCardView, WaitingRoom, MatchNotification
+│       ├── components/      # SharedCardStack, GreetingCardView, PlayerZone, WaitingRoom, MatchFoundModal, MatchNotification
 │       ├── hooks/           # useGameRoom real-time Socket.IO & reconnection hook
 │       ├── pages/           # HomePage, GameRoomPage
 │       ├── services/        # REST API client & Socket.IO singleton
 │       ├── store/           # React Context game store
-│       ├── styles/          # Tailwind CSS + card/match animations
+│       ├── styles/          # Tailwind CSS + card stack & match animations
 │       └── types/           # Shared frontend TypeScript types
 ├── server/                  # Node.js + Express + TypeScript + Socket.IO + Prisma
+│   ├── Dockerfile           # Multi-stage TS build -> slim Node production image (no devDeps)
+│   ├── .dockerignore
 │   ├── prisma/
 │   │   ├── schema.prisma    # PostgreSQL schema (GameRoom, GamePlayer, Card, GameMatch, PlayerCard)
+│   │   ├── migrations/      # Prisma SQL migrations
 │   │   └── seed.ts          # Seeds 50 greeting cards across 10 iconic characters
 │   ├── src/
 │   │   ├── controllers/     # REST route handlers
-│   │   ├── game/            # Pure game engine (deck, rules, turn validation, matching)
+│   │   ├── game/            # Pure game engine (deck, rules, turn validation, matching, GET collection)
 │   │   ├── middleware/      # Centralized error handling
 │   │   ├── prisma/          # Prisma client singleton
 │   │   ├── routes/          # Express routers
@@ -44,97 +58,108 @@ GreetingCard/
 │   │   ├── types/           # Socket event payload types
 │   │   └── utils/           # Room code generator & custom error classes
 │   └── tests/               # Vitest unit & multiplayer integration tests
+├── .dockerignore
 ├── .env.example
+├── docker-compose.yml
 └── package.json
+```
+
+### Container Communication Architecture
+
+1. **`postgres` (`postgres:16-alpine`)**: Persists PostgreSQL data in the `postgres_data` Docker volume and exposes health checks via `pg_isready`.
+2. **`migrate` (`server/Dockerfile`, target `builder`)**: Waits until `postgres` is healthy, runs `npx prisma migrate deploy` and `node dist/prisma/seed.js`, and exits.
+3. **`backend` (`server/Dockerfile`, target `production`)**: Starts `node dist/src/index.js` only after `postgres` is healthy and `migrate` succeeds. Exposes REST `/api/*`, Socket.IO `/socket.io/*`, and `/api/health`.
+4. **`frontend` (`client/Dockerfile`, Nginx)**: Serves the compiled React SPA and proxies `/api/` and `/socket.io/` (including WebSocket `Upgrade` headers) to `http://backend:3001` over the internal `greeting-card-net` bridge network.
+
+---
+
+## Required Environment Variables
+
+Create a root `.env` file from `.env.example` before running Docker Compose (never commit `.env` with real credentials):
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description | Example Placeholder |
+|---|---|---|
+| `POSTGRES_USER` | PostgreSQL username for Compose | `postgres` |
+| `POSTGRES_PASSWORD` | PostgreSQL password for Compose | `change_me_local_password` |
+| `POSTGRES_DB` | PostgreSQL database name | `greeting_card_game` |
+| `POSTGRES_PORT` | Host port mapped to container `5432` | `5432` |
+| `PORT` | Backend server port | `3001` |
+| `BACKEND_PORT` | Host port mapped to backend `3001` | `3001` |
+| `CLIENT_URL` | Allowed CORS origin matching browser URL | `http://localhost:5173` |
+| `DATABASE_URL` | Local Node dev PostgreSQL connection string | `postgresql://postgres:change_me_local_password@localhost:5432/greeting_card_game?schema=public` |
+| `FRONTEND_PORT` | Host port mapped to Nginx `80` | `5173` |
+| `VITE_API_URL` | Optional API base URL (empty for Nginx proxy) | `` |
+| `VITE_SOCKET_URL` | Optional Socket.IO URL (empty for Nginx proxy) | `` |
+
+For standalone local Node.js development (without Docker), also configure `server/.env` from `server/.env.example`.
+
+---
+
+## Running with Docker Compose
+
+1. Create `.env` from `.env.example` and set `POSTGRES_PASSWORD` (and adjust `FRONTEND_PORT` / `POSTGRES_PORT` if local ports are already in use; keep `CLIENT_URL` matched to `http://localhost:<FRONTEND_PORT>`).
+
+2. Build and start all services (`postgres`, `migrate`, `backend`, `frontend`):
+
+```bash
+docker compose up --build -d
+```
+
+3. Open `http://localhost:5173` (or your configured `FRONTEND_PORT`) in two separate browser tabs or windows to test multiplayer gameplay.
+
+4. **View container logs**:
+
+```bash
+docker compose logs -f
+docker compose logs -f backend frontend
+```
+
+5. **Run Prisma migrations manually (if needed)**:
+
+```bash
+docker compose run --rm migrate
+```
+
+6. **Stop containers**:
+
+```bash
+docker compose down
+```
+
+To stop and also remove the persistent PostgreSQL volume:
+
+```bash
+docker compose down -v
 ```
 
 ---
 
-## Installation
+## Running Locally Without Docker
 
-1. Install dependencies for both backend and frontend:
+1. Install dependencies:
 
 ```bash
 npm run install:all
 ```
 
-Or individually:
-
-```bash
-npm --prefix server install
-npm --prefix client install
-```
-
----
-
-## Environment Variables
-
-Copy `.env.example` into `server/.env` (never commit `.env` with real credentials):
-
-```env
-PORT=3001
-CLIENT_URL=http://localhost:5173
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/greeting_card_game?schema=public"
-```
-
-Optionally copy `client/.env.example` to `client/.env` if running on non-default ports:
-
-```env
-VITE_API_URL=http://localhost:3001
-VITE_SOCKET_URL=http://localhost:3001
-```
-
----
-
-## PostgreSQL Setup & Migrations
-
-1. Ensure PostgreSQL is running locally and create the database:
-
-```sql
-CREATE DATABASE greeting_card_game;
-```
-
-2. Generate the Prisma client, run database migrations, and seed the 50-card catalog:
+2. Ensure PostgreSQL is running locally, create `greeting_card_game`, configure `server/.env`, and run migrations + seed:
 
 ```bash
 npm --prefix server run prisma:generate
-npm --prefix server run prisma:migrate
+npx --prefix server prisma migrate deploy
 npm --prefix server run prisma:seed
 ```
 
----
-
-## Running Locally
-
-Start the **backend** in terminal 1:
+3. Start backend and frontend in separate terminals:
 
 ```bash
 npm run dev:server
-```
-
-The backend runs on `http://localhost:3001`.
-
-Start the **frontend** in terminal 2:
-
-```bash
 npm run dev:client
 ```
-
-The frontend runs on `http://localhost:5173` (with Vite proxying `/api` and `/socket.io` to port `3001`).
-
----
-
-## Testing Multiplayer Gameplay in Two Browser Sessions
-
-1. Open **Browser Window 1** (normal Chrome/Edge window) and visit `http://localhost:5173`.
-2. Click **Create Room**. Copy the 6-character room code shown on the Waiting Room screen (e.g., `AB1234`).
-3. Open **Browser Window 2** in an **Incognito / Private window** (so it has an independent `localStorage` session token) and visit `http://localhost:5173`.
-4. Click **Join Room**, enter the 6-character room code, and click **Join**.
-5. Both windows immediately transition into the synchronized game board:
-   - Each player sees their 50-card pack (`Pack: 50`, `Collected: 0`).
-   - **Player 1** starts by clicking/tapping their card pack.
-   - Turns strictly alternate between Player 1 and Player 2.
-   - When a drawn card matches the character on the opponent's bench, a **Match Detected** banner appears, **only the 2 displayed bench cards** are collected into the winner's `Collected` pile, both benches clear, and remaining packs remain untouched.
 
 ---
 
@@ -154,8 +179,18 @@ npm --prefix server test
 
 ---
 
-## Game Rules & Assumptions (Phase 1)
+## GitHub Actions CI/CD Pipeline
 
-- Configurable rules live in `server/src/game/rules.ts`.
-- **Bench Comparison (`continuous_bench`)**: Turns alternate strictly (`1 -> 2 -> 1 -> 2`). Drawing a card moves any prior unmatched card on that player's own bench to `DISCARDED`, places the newly drawn card on the bench, and compares its `characterId` against the opponent's displayed bench card. This allows either Player 1 or Player 2 to win rounds by placing a matching card.
-- **Bench-Only Collection**: On a match, an atomic Prisma transaction moves **only** the 2 displayed bench cards to `COLLECTED` (`collectedByPlayerId = roundWinnerId`), clears both benches, and never transfers cards from either player's remaining pack.
+The workflow in `.github/workflows/ci-cd.yml` runs automatically on every `push` to `main` and every `pull_request` targeting `main`:
+
+1. **`test-and-build` job**:
+   - Provisions a `postgres:16-alpine` service container with health checks.
+   - Restores cached `npm` dependencies for `server/` and `client/`.
+   - Runs `npm ci` in both `server/` and `client/`.
+   - Generates Prisma Client, applies `prisma migrate deploy`, and seeds the 50 greeting cards.
+   - Runs strict TypeScript checks (`tsc --noEmit` on `server`, `tsc -b` on `client`).
+   - Executes all Vitest unit and Socket.IO/PostgreSQL integration tests (`npm test`).
+   - Builds both backend and frontend production bundles (`npm run build`).
+2. **`docker-build` job** (runs after `test-and-build` succeeds):
+   - Validates `docker compose config -q`.
+   - Builds both `server/Dockerfile` (`target: production`) and `client/Dockerfile` (`target: production`) using Docker Buildx and GitHub Actions layer caching (`type=gha`).
