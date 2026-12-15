@@ -34,6 +34,40 @@ enum CardStatus {
   DISCARDED
 }
 
+model User {
+  id                         String        @id @default(uuid())
+  name                       String
+  email                      String        @unique
+  passwordHash               String
+  emailVerified              Boolean       @default(false)
+  verificationTokenHash      String?
+  verificationTokenExpiresAt DateTime?
+  lastVerificationSentAt     DateTime?
+  passwordResetTokenHash     String?
+  passwordResetExpiresAt     DateTime?
+  createdAt                  DateTime      @default(now())
+  updatedAt                  DateTime      @updatedAt
+  lastLoginAt                DateTime?
+  sessions                   UserSession[]
+  gamePlayers                GamePlayer[]
+
+  @@index([verificationTokenHash])
+  @@index([passwordResetTokenHash])
+}
+
+model UserSession {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model GameRoom {
   id        String       @id @default(uuid())
   roomCode  String       @unique
@@ -47,6 +81,7 @@ model GameRoom {
 model GamePlayer {
   id             String       @id @default(uuid())
   roomId         String
+  userId         String?
   playerNumber   Int
   playerName     String
   sessionToken   String
@@ -55,12 +90,14 @@ model GamePlayer {
   joinedAt       DateTime     @default(now())
   lastSeenAt     DateTime     @default(now())
   room           GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   ownedCards     PlayerCard[] @relation("OwnedCards")
   collectedCards PlayerCard[] @relation("CollectedCards")
 
   @@unique([roomId, playerNumber])
   @@unique([roomId, sessionToken])
   @@index([socketId])
+  @@index([userId])
 }
 
 model Card {

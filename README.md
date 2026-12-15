@@ -90,6 +90,12 @@ cp .env.example .env
 | `PORT` | Backend server port | `3001` |
 | `BACKEND_PORT` | Host port mapped to backend `3001` | `3001` |
 | `CLIENT_URL` | Allowed CORS origin matching browser URL | `http://localhost:5173` |
+| `FRONTEND_URL` | Deployed frontend base URL for CORS & email links | `http://localhost:5173` |
+| `SESSION_SECRET` | Secret key for HMAC token & session hashing | `replace_with_32+_char_random_secret` |
+| `EMAIL_PROVIDER_API_KEY` | Resend API key for verification & reset emails | `re_replace_with_your_resend_api_key` |
+| `EMAIL_FROM` | Sender display name & verified Resend email | `Greeting Card Game <onboarding@resend.dev>` |
+| `EMAIL_VERIFICATION_URL` | Frontend email verification route URL | `http://localhost:5173/verify-email` |
+| `PASSWORD_RESET_URL` | Frontend password reset route URL | `http://localhost:5173/reset-password` |
 | `DATABASE_URL` | Local Node dev PostgreSQL connection string | `postgresql://postgres:change_me_local_password@localhost:5432/greeting_card_game?schema=public` |
 | `FRONTEND_PORT` | Host port mapped to Nginx `80` | `5173` |
 | `VITE_API_URL` | Optional API base URL (empty for Nginx proxy) | `` |
@@ -215,7 +221,13 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
 - **Environment Variables**:
   - `NODE_ENV=production`
   - `DATABASE_URL=<Render Postgres Internal Connection String>`
+  - `FRONTEND_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
   - `CLIENT_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
+  - `SESSION_SECRET=<Strong random secret string>`
+  - `EMAIL_PROVIDER_API_KEY=<Your Resend API key>`
+  - `EMAIL_FROM=<Verified Resend sender address, e.g. Greeting Card Game <noreply@yourdomain.com>>`
+  - `EMAIL_VERIFICATION_URL=https://greeting-card-frontend.onrender.com/verify-email`
+  - `PASSWORD_RESET_URL=https://greeting-card-frontend.onrender.com/reset-password`
   - `RUN_MIGRATIONS=true`
   - *(Render automatically injects `PORT`; the server binds `0.0.0.0:$PORT`.)*
 
@@ -232,4 +244,10 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
   - **Source**: `/*`
   - **Destination**: `/index.html`
   - **Action**: `Rewrite`
-  *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode` work.)*
+  *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode`, `/verify-email`, and `/reset-password` work.)*
+
+### 4. Email Provider Setup (Resend)
+
+1. Create an account at Resend and generate an API key (`EMAIL_PROVIDER_API_KEY`).
+2. Verify your sending domain in Resend (or use Resend's sandbox sender for testing) and set `EMAIL_FROM`.
+3. In local development without `EMAIL_PROVIDER_API_KEY`, the server prints verification and password-reset URLs to the server console (`[Email Dev Fallback]`) so you can test the complete flow locally.

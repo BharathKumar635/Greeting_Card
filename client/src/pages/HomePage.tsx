@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
+  BadgeCheck,
   Layers,
   Loader2,
+  LogOut,
   PlusCircle,
   Sparkles,
+  User,
   Users,
 } from 'lucide-react';
 import {
@@ -15,15 +18,38 @@ import {
   joinRoomApi,
   saveRoomSession,
 } from '../services/api';
+import { useAuth } from '../store/authStore';
+import { useGameStore } from '../store/gameStore';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const [playerName, setPlayerName] = useState('');
+  const { user, logout } = useAuth();
+  const { resetGameStore } = useGameStore();
+
+  const [playerName, setPlayerName] = useState(user?.name ?? '');
   const [showJoinForm, setShowJoinForm] = useState(false);
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user?.name && !playerName) {
+      setPlayerName(user.name);
+    }
+  }, [user?.name, playerName]);
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      resetGameStore();
+      navigate('/login', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
 
   const handleCreateRoom = async () => {
     setError(null);
@@ -31,7 +57,7 @@ export function HomePage() {
     try {
       const clientToken = getOrCreateClientToken();
       const result = await createRoomApi({
-        playerName: playerName.trim() || undefined,
+        playerName: playerName.trim() || user?.name || undefined,
         sessionToken: clientToken,
       });
 
@@ -74,7 +100,7 @@ export function HomePage() {
       const clientToken = getOrCreateClientToken();
       const result = await joinRoomApi({
         roomCode: normalized,
-        playerName: playerName.trim() || undefined,
+        playerName: playerName.trim() || user?.name || undefined,
         sessionToken: clientToken,
       });
 
@@ -96,8 +122,47 @@ export function HomePage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950 via-slate-950 to-slate-950 px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950 via-slate-950 to-slate-950 px-4 py-10">
       <div className="pointer-events-none absolute -top-28 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl" />
+
+      {/* Authenticated User Profile Header */}
+      {user && (
+        <div className="relative mb-5 flex w-full max-w-lg flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 shadow-lg backdrop-blur">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/20 text-amber-200">
+              <User className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-extrabold text-white">
+                  {user.name}
+                </span>
+                {user.emailVerified && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <BadgeCheck className="h-3 w-3" />
+                    Verified
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400">{user.email}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-60"
+          >
+            {isLoggingOut ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            Logout
+          </button>
+        </div>
+      )}
 
       <div className="relative w-full max-w-lg rounded-3xl border border-slate-800/90 bg-slate-900/85 p-6 shadow-2xl backdrop-blur sm:p-8">
         {/* Title & Badge */}
@@ -116,18 +181,18 @@ export function HomePage() {
           </h1>
           <p className="mt-2 text-sm text-slate-300">
             Draw Tollywood Heroes, Heroines &amp; Animated Stars from your
-            50-card pack. Match your opponent&apos;s character on the bench to
+            50-card pack. Match your opponent&apos;s character on the table to
             win the round!
           </p>
         </div>
 
-        {/* Optional Nickname */}
+        {/* Display Name */}
         <div className="mt-6">
           <label
             htmlFor="playerName"
             className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
           >
-            Display Name (Optional)
+            Table Display Name
           </label>
           <input
             id="playerName"
@@ -135,7 +200,7 @@ export function HomePage() {
             maxLength={24}
             value={playerName}
             onChange={(e) => setPlayerName(e.target.value)}
-            placeholder="Defaults to Player 1 / Player 2"
+            placeholder={user?.name || 'Defaults to Player 1 / Player 2'}
             className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950/80 px-4 py-2.5 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
           />
         </div>

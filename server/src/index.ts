@@ -1,12 +1,12 @@
 import 'dotenv/config';
 import { createServer } from 'http';
-import { createApp } from './app';
+import { createApp, resolveConfiguredOrigins } from './app';
 import { prisma } from './prisma/client';
 import { createSocketServer } from './socket/socketServer';
 
 const PORT = Number(process.env.PORT) || 3001;
 const HOST = '0.0.0.0';
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const CLIENT_URL = resolveConfiguredOrigins();
 
 async function bootstrap() {
   await prisma.$connect();

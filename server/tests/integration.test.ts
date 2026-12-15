@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { AuthoritativeGameState } from '../src/game/types';
 import { prisma } from '../src/prisma/client';
+import { setEmailSenderForTests } from '../src/services/emailService';
 import { createSocketServer } from '../src/socket/socketServer';
 
 function waitForEvent<T>(socket: ClientSocket, event: string): Promise<T> {
@@ -14,10 +15,49 @@ function waitForEvent<T>(socket: ClientSocket, event: string): Promise<T> {
   });
 }
 
+async function createVerifiedPlayerSession(
+  baseUrl: string,
+  name: string,
+  email: string
+): Promise<{ cookieHeader: string; userId: string }> {
+  let verificationToken = '';
+  setEmailSenderForTests(async (msg) => {
+    const m = msg.text.match(/token=([a-f0-9]+)/i);
+    if (m) verificationToken = m[1];
+    return { id: 'integration-test-email-id' };
+  });
+
+  const password = 'PlayerPassword1!';
+  const regRes = await request(baseUrl).post('/api/auth/register').send({
+    name,
+    email,
+    password,
+    confirmPassword: password,
+  });
+  expect(regRes.status).toBe(201);
+
+  const verifyRes = await request(baseUrl).get(
+    `/api/auth/verify-email?token=${verificationToken}`
+  );
+  expect(verifyRes.status).toBe(200);
+
+  const loginRes = await request(baseUrl)
+    .post('/api/auth/login')
+    .send({ email, password });
+  expect(loginRes.status).toBe(200);
+
+  const rawCookie = loginRes.headers['set-cookie']?.[0] || '';
+  const cookieHeader = rawCookie.split(';')[0];
+  return { cookieHeader, userId: loginRes.body.data.user.id };
+}
+
 describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & Reconnection Integration', () => {
   let httpServer: HttpServer;
   let baseUrl: string;
   const createdRoomCodes: string[] = [];
+  const createdEmails: string[] = [];
+  let p1Cookie = '';
+  let p2Cookie = '';
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -37,11 +77,27 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
     const addr = httpServer.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const ts = Date.now();
+    const email1 = `mp-p1-${ts}@example.com`;
+    const email2 = `mp-p2-${ts}@example.com`;
+    createdEmails.push(email1, email2);
+
+    p1Cookie = (await createVerifiedPlayerSession(baseUrl, 'Player 1', email1))
+      .cookieHeader;
+    p2Cookie = (await createVerifiedPlayerSession(baseUrl, 'Player 2', email2))
+      .cookieHeader;
   });
 
   afterAll(async () => {
+    setEmailSenderForTests(null);
     for (const code of createdRoomCodes) {
       await prisma.gameRoom.deleteMany({ where: { roomCode: code } });
+    }
+    if (createdEmails.length > 0) {
+      await prisma.user.deleteMany({
+        where: { email: { in: createdEmails } },
+      });
     }
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     await prisma.$disconnect();
@@ -50,6 +106,7 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
   it('validates room creation, invalid/full room errors, accumulated piles in order, and out-of-turn blocking', async () => {
     const createRes = await request(baseUrl)
       .post('/api/rooms')
+      .set('Cookie', p1Cookie)
       .send({ playerName: 'Player 1', sessionToken: 'test-token-p1' });
 
     expect(createRes.status).toBe(201);
@@ -58,21 +115,29 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
     const invalidFormatRes = await request(baseUrl)
       .post('/api/rooms/join')
+      .set('Cookie', p2Cookie)
       .send({ roomCode: 'BAD!', sessionToken: 'test-token-p2' });
     expect(invalidFormatRes.status).toBe(400);
 
     const missingRoomRes = await request(baseUrl)
       .post('/api/rooms/join')
+      .set('Cookie', p2Cookie)
       .send({ roomCode: 'ZZZZ99', sessionToken: 'test-token-p2' });
     expect(missingRoomRes.status).toBe(404);
 
-    const socketA = ioc(baseUrl, { transports: ['websocket'] });
+    const socketA = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p1Cookie },
+    });
     await new Promise<void>((resolve) => socketA.on('connect', () => resolve()));
     await new Promise<void>((r) =>
       socketA.emit('join_room', { roomCode, sessionToken: 'test-token-p1' }, () => r())
     );
 
-    const socketB = ioc(baseUrl, { transports: ['websocket'] });
+    const socketB = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p2Cookie },
+    });
     await new Promise<void>((resolve) => socketB.on('connect', () => resolve()));
 
     const gameStartedPromise = waitForEvent<{ gameState: AuthoritativeGameState }>(
@@ -97,6 +162,7 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
     const thirdPlayerRes = await request(baseUrl)
       .post('/api/rooms/join')
+      .set('Cookie', p2Cookie)
       .send({ roomCode, sessionToken: 'test-token-p3' });
     expect(thirdPlayerRes.status).toBe(409);
 
@@ -113,7 +179,7 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(outOfTurnAck.ok).toBe(false);
     expect(outOfTurnAck.error?.code).toBe('NOT_YOUR_TURN');
 
-    // Player A draws first card; both screens see it in P1's playing pile
+    // Player A draws first card; both screens see it in shared stack
     const stateP1Promise = waitForEvent<AuthoritativeGameState>(
       socketB,
       'game_state_updated'
@@ -134,12 +200,19 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
   it('triggers MATCH FOUND popup without removing cards, blocks loser GET & extra draws, preserves pending state across reconnect, and collects only on winner GET', async () => {
     const createRes = await request(baseUrl)
       .post('/api/rooms')
+      .set('Cookie', p1Cookie)
       .send({ playerName: 'Player 1', sessionToken: 'get-p1' });
     const roomCode: string = createRes.body.data.roomCode;
     createdRoomCodes.push(roomCode);
 
-    const socketA = ioc(baseUrl, { transports: ['websocket'] });
-    const socketB = ioc(baseUrl, { transports: ['websocket'] });
+    const socketA = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p1Cookie },
+    });
+    const socketB = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p2Cookie },
+    });
     await Promise.all([
       new Promise<void>((r) => socketA.on('connect', () => r())),
       new Promise<void>((r) => socketB.on('connect', () => r())),
@@ -153,7 +226,6 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     );
     expect(joinedB.ok).toBe(true);
 
-    // Force a deterministic guaranteed match on turn 4 (P1 plays 2 cards, P2 plays 2 cards where P2's 2nd matches P1's 2nd)
     const room = await prisma.gameRoom.findUnique({
       where: { roomCode },
       include: { players: { orderBy: { playerNumber: 'asc' } }, match: true },
@@ -183,20 +255,16 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
       data: { cardId: samanthaCard.id },
     });
 
-    // Turn 1: P1 plays Prabhas
     await new Promise<void>((r) =>
       socketA.emit('draw_card', { roomCode, sessionToken: 'get-p1' }, () => r())
     );
-    // Turn 2: P2 plays Doraemon
     await new Promise<void>((r) =>
       socketB.emit('draw_card', { roomCode, sessionToken: 'get-p2' }, () => r())
     );
-    // Turn 3: P1 plays Samantha (P1 pile: [Prabhas, Samantha])
     await new Promise<void>((r) =>
       socketA.emit('draw_card', { roomCode, sessionToken: 'get-p1' }, () => r())
     );
 
-    // Turn 4: P2 plays Samantha -> MATCH FOUND!
     const matchDetectedP1 = waitForEvent<{ pendingMatch: { winnerPlayerId: string } }>(
       socketA,
       'match_detected'
@@ -224,7 +292,6 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(evP2.pendingMatch.winnerPlayerId).toBe(p2.id);
     expect(stateOnMatch.matchStatus).toBe('PENDING_COLLECTION');
 
-    // Cards MUST remain visible in the shared central stack BEFORE GET is clicked!
     expect(stateOnMatch.sharedBenchCards).toHaveLength(4);
     expect(stateOnMatch.sharedBenchCards.map((c) => c.playerNumber)).toEqual([
       1, 2, 1, 2,
@@ -237,23 +304,23 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(stateOnMatch.players[0].lostCount).toBe(0);
     expect(stateOnMatch.players[1].earnedCount).toBe(0);
 
-    // Drawing cards while match is pending is rejected
     const drawWhilePendingAck = await new Promise<{ ok: boolean; error?: { code: string } }>(
       (r) => socketA.emit('draw_card', { roomCode, sessionToken: 'get-p1' }, r)
     );
     expect(drawWhilePendingAck.ok).toBe(false);
     expect(drawWhilePendingAck.error?.code).toBe('MATCH_PENDING_COLLECTION');
 
-    // Losing player (P1) CANNOT click GET
     const loserGetAck = await new Promise<{ ok: boolean; error?: { code: string } }>(
       (r) => socketA.emit('collect_match', { roomCode, sessionToken: 'get-p1' }, r)
     );
     expect(loserGetAck.ok).toBe(false);
     expect(loserGetAck.error?.code).toBe('NOT_ROUND_WINNER');
 
-    // Winner (P2) disconnects before clicking GET, then reconnects -> pendingMatch is preserved!
     socketB.disconnect();
-    const socketBReconnected = ioc(baseUrl, { transports: ['websocket'] });
+    const socketBReconnected = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p2Cookie },
+    });
     await new Promise<void>((r) => socketBReconnected.on('connect', () => r()));
 
     const reconnectAck = await new Promise<{
@@ -266,7 +333,6 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(reconnectAck.gameState.matchStatus).toBe('PENDING_COLLECTION');
     expect(reconnectAck.gameState.pendingMatch?.winnerPlayerId).toBe(p2.id);
 
-    // Winner (P2) clicks GET -> collects P1's 2 cards, returns P2's 2 cards to pack, clears piles
     const collectedPromise = waitForEvent<{
       collectedCountAwarded: number;
       returnedOwnCardsCount: number;
@@ -287,7 +353,6 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(collectedEv.gameState.players[0].benchCards).toHaveLength(0);
     expect(collectedEv.gameState.players[1].benchCards).toHaveLength(0);
 
-    // Verify counts: P1 lost 2 (Total 48, Lost 2, Earned 0, Pack 48) | P2 earned 2 & got own 2 back in pack (Total 52, Lost 0, Earned 2, Pack 50)
     expect(collectedEv.gameState.players[0].totalCount).toBe(48);
     expect(collectedEv.gameState.players[0].lostCount).toBe(2);
     expect(collectedEv.gameState.players[0].earnedCount).toBe(0);
@@ -298,7 +363,6 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(collectedEv.gameState.players[1].earnedCount).toBe(2);
     expect(collectedEv.gameState.players[1].remainingPackCount).toBe(50);
 
-    // Duplicate GET is rejected safely
     const duplicateGetAck = await new Promise<{ ok: boolean; error?: { code: string } }>(
       (r) =>
         socketBReconnected.emit(

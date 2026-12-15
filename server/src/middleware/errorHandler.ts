@@ -1,13 +1,23 @@
 import { NextFunction, Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
-import { AppError } from '../utils/errors';
+import { AppError, EmailDeliveryError } from '../utils/errors';
 
 export function formatErrorResponse(error: unknown): {
   statusCode: number;
   code: string;
   message: string;
+  details?: Record<string, unknown>;
 } {
+  if (error instanceof EmailDeliveryError) {
+    return {
+      statusCode: error.statusCode,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+    };
+  }
+
   if (error instanceof AppError) {
     return {
       statusCode: error.statusCode,
@@ -71,6 +81,7 @@ export function errorHandler(
     error: {
       code: formatted.code,
       message: formatted.message,
+      ...(formatted.details ? { details: formatted.details } : {}),
     },
   });
 }

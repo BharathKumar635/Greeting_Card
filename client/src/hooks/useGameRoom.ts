@@ -203,8 +203,19 @@ export function useGameRoom(roomCodeParam: string) {
           setIsCollecting(false);
         };
 
+        const handleConnectError = (err: Error) => {
+          if (!isMounted) return;
+          setIsLoading(false);
+          if (err.message === 'AUTH_REQUIRED') {
+            setErrorMessage('Your session has expired. Please sign in again.');
+          } else {
+            setConnectionNotice('Unable to connect to real-time server. Retrying...');
+          }
+        };
+
         socket.on('connect', handleConnect);
         socket.on('disconnect', handleDisconnect);
+        socket.on('connect_error', handleConnectError);
         socket.on('game_state_updated', handleGameStateUpdated);
         socket.on('match_detected', handleMatchDetected);
         socket.on('cards_collected', handleCardsCollected);
@@ -223,6 +234,7 @@ export function useGameRoom(roomCodeParam: string) {
         return () => {
           socket.off('connect', handleConnect);
           socket.off('disconnect', handleDisconnect);
+          socket.off('connect_error', handleConnectError);
           socket.off('game_state_updated', handleGameStateUpdated);
           socket.off('match_detected', handleMatchDetected);
           socket.off('cards_collected', handleCardsCollected);

@@ -43,6 +43,7 @@ function sanitizePlayerName(
 export async function createRoom(params: {
   playerName?: string;
   sessionToken?: string;
+  userId?: string | null;
   socketId?: string | null;
 }): Promise<RoomActionResult> {
   const sessionToken = params.sessionToken?.trim() || randomUUID();
@@ -69,6 +70,7 @@ export async function createRoom(params: {
       const player1 = await tx.gamePlayer.create({
         data: {
           roomId: room.id,
+          userId: params.userId ?? null,
           playerNumber: 1,
           playerName,
           sessionToken,
@@ -109,6 +111,7 @@ export async function joinOrReconnectRoom(params: {
   roomCode: string;
   playerName?: string;
   sessionToken?: string;
+  userId?: string | null;
   socketId?: string | null;
 }): Promise<RoomActionResult> {
   if (!params.roomCode || !isValidRoomCodeFormat(params.roomCode)) {
@@ -203,6 +206,7 @@ export async function joinOrReconnectRoom(params: {
     const player2 = await tx.gamePlayer.create({
       data: {
         roomId: freshRoom.id,
+        userId: params.userId ?? null,
         playerNumber: 2,
         playerName: player2Name,
         sessionToken: incomingToken,
@@ -282,11 +286,11 @@ export async function markPlayerDisconnectedBySocket(socketId: string): Promise<
     include: { room: true },
   });
 
-  if (!player) {
+  if (!player || !player.room) {
     return null;
   }
 
-  await prisma.gamePlayer.update({
+  const updated = await prisma.gamePlayer.updateMany({
     where: { id: player.id },
     data: {
       connected: false,
@@ -294,6 +298,10 @@ export async function markPlayerDisconnectedBySocket(socketId: string): Promise<
       lastSeenAt: new Date(),
     },
   });
+
+  if (updated.count === 0) {
+    return null;
+  }
 
   const gameState = await buildAuthoritativeGameState(player.roomId);
 

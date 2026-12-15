@@ -32,6 +32,8 @@ jobs:
       DATABASE_URL: postgresql://postgres:ci_test_password@localhost:5432/greeting_card_game?schema=public
       PORT: 3001
       CLIENT_URL: http://localhost:5173
+      FRONTEND_URL: http://localhost:5173
+      SESSION_SECRET: ci_test_session_secret_value_at_least_32_chars
 
     steps:
       - name: Checkout repository

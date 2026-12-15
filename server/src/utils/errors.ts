@@ -59,3 +59,41 @@ export class InvalidActionError extends AppError {
     super(message, 409, code);
   }
 }
+
+export class UnauthorizedError extends AppError {
+  constructor(message = 'Authentication required.', code = 'UNAUTHORIZED') {
+    super(message, 401, code);
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = 'Access forbidden.', code = 'FORBIDDEN') {
+    super(message, 403, code);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = 'Resource conflict.', code = 'CONFLICT') {
+    super(message, 409, code);
+  }
+}
+
+export class RateLimitError extends AppError {
+  constructor(message = 'Too many requests. Please try again later.', code = 'RATE_LIMITED') {
+    super(message, 429, code);
+  }
+}
+
+export class EmailDeliveryError extends AppError {
+  public readonly details?: Record<string, unknown>;
+
+  constructor(
+    message = 'Unable to send verification email. Please try again.',
+    code = 'EMAIL_DELIVERY_FAILED',
+    statusCode = 502,
+    details?: Record<string, unknown>
+  ) {
+    super(message, statusCode, code);
+    this.details = details;
+  }
+}

@@ -26,8 +26,9 @@ export async function handleCreateRoom(
   try {
     const parsed = createRoomSchema.parse(req.body ?? {});
     const result = await createRoom({
-      playerName: parsed.playerName,
+      playerName: parsed.playerName || req.user?.name,
       sessionToken: parsed.sessionToken,
+      userId: req.user?.id,
     });
 
     res.status(201).json({
@@ -54,8 +55,9 @@ export async function handleJoinRoom(
     const parsed = joinRoomSchema.parse(req.body ?? {});
     const result = await joinOrReconnectRoom({
       roomCode: parsed.roomCode,
-      playerName: parsed.playerName,
+      playerName: parsed.playerName || req.user?.name,
       sessionToken: parsed.sessionToken,
+      userId: req.user?.id,
     });
 
     const io = req.app.get('io') as SocketIOServer | undefined;

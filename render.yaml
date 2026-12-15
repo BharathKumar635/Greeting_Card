@@ -21,7 +21,19 @@ services:
         fromDatabase:
           name: greeting-card-db
           property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
       - key: CLIENT_URL
+        sync: false
+      - key: EMAIL_PROVIDER_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_VERIFICATION_URL
+        sync: false
+      - key: PASSWORD_RESET_URL
         sync: false
 
   - type: web

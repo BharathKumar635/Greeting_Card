@@ -49,8 +49,9 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
       try {
         const parsed = createRoomSocketSchema.parse(rawPayload ?? {});
         const result = await createRoom({
-          playerName: parsed.playerName,
+          playerName: parsed.playerName || socket.data.user?.name,
           sessionToken: parsed.sessionToken,
+          userId: socket.data.user?.id,
           socketId: socket.id,
         });
 
@@ -82,8 +83,9 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
         const parsed = joinRoomSocketSchema.parse(rawPayload ?? {});
         const result = await joinOrReconnectRoom({
           roomCode: parsed.roomCode,
-          playerName: parsed.playerName,
+          playerName: parsed.playerName || socket.data.user?.name,
           sessionToken: parsed.sessionToken,
+          userId: socket.data.user?.id,
           socketId: socket.id,
         });
 

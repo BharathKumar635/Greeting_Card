@@ -1,8 +1,22 @@
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { prisma } from './prisma/client';
+import { authRouter } from './routes/authRoutes';
 import { roomRouter } from './routes/roomRoutes';
+
+export function resolveConfiguredOrigins(explicitOrigin?: string): string {
+  if (explicitOrigin) {
+    return explicitOrigin;
+  }
+
+  const combined = [process.env.FRONTEND_URL, process.env.CLIENT_URL]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .join(',');
+
+  return combined || 'http://localhost:5173';
+}
 
 export function parseAllowedOrigins(rawOrigin?: string): string | string[] {
   const value = (rawOrigin || 'http://localhost:5173').trim();
@@ -10,10 +24,14 @@ export function parseAllowedOrigins(rawOrigin?: string): string | string[] {
     return '*';
   }
 
-  const origins = value
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+  const origins = Array.from(
+    new Set(
+      value
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+    )
+  );
 
   if (origins.length <= 1) {
     return origins[0] ?? 'http://localhost:5173';
@@ -21,9 +39,11 @@ export function parseAllowedOrigins(rawOrigin?: string): string | string[] {
   return origins;
 }
 
-export function createApp(clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173') {
+export function createApp(clientOrigin = resolveConfiguredOrigins()) {
   const app = express();
   const allowedOrigins = parseAllowedOrigins(clientOrigin);
+
+  app.set('trust proxy', 1);
 
   app.use(
     cors({
@@ -32,6 +52,7 @@ export function createApp(clientOrigin = process.env.CLIENT_URL || 'http://local
     })
   );
   app.use(express.json());
+  app.use(cookieParser());
 
   app.get('/api/health', async (_req, res, next) => {
     try {
@@ -42,6 +63,7 @@ export function createApp(clientOrigin = process.env.CLIENT_URL || 'http://local
     }
   });
 
+  app.use('/api/auth', authRouter);
   app.use('/api/rooms', roomRouter);
 
   app.use(notFoundHandler);

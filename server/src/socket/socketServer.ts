@@ -1,6 +1,8 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import { parseAllowedOrigins } from '../app';
+import { getUserBySessionToken } from '../services/authService';
+import { parseCookieHeader, SESSION_COOKIE_NAME } from '../utils/cookies';
 import { registerSocketHandlers } from './handlers';
 
 export function createSocketServer(
@@ -15,6 +17,25 @@ export function createSocketServer(
       methods: ['GET', 'POST'],
       credentials: true,
     },
+  });
+
+  io.use(async (socket, next) => {
+    try {
+      const cookies = parseCookieHeader(socket.handshake.headers.cookie);
+      const rawToken = cookies[SESSION_COOKIE_NAME];
+      const user = await getUserBySessionToken(rawToken);
+
+      if (!user) {
+        return next(new Error('AUTH_REQUIRED'));
+      }
+
+      socket.data.user = user;
+      return next();
+    } catch (err) {
+      return next(
+        err instanceof Error ? err : new Error('Authentication failed.')
+      );
+    }
   });
 
   io.on('connection', (socket) => {
