@@ -1,0 +1,26 @@
+import 'dotenv/config';
+import { createServer } from 'http';
+import { createApp } from './app';
+import { prisma } from './prisma/client';
+import { createSocketServer } from './socket/socketServer';
+
+const PORT = Number(process.env.PORT) || 3001;
+const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+
+async function bootstrap() {
+  await prisma.$connect();
+
+  const app = createApp(CLIENT_URL);
+  const httpServer = createServer(app);
+  const io = createSocketServer(httpServer, CLIENT_URL);
+  app.set('io', io);
+
+  httpServer.listen(PORT, () => {
+    console.log(`Greeting Card Game server listening on http://localhost:${PORT}`);
+  });
+}
+
+bootstrap().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoomStatus {
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum MatchStatus {
+  WAITING
+  IN_PROGRESS
+  PENDING_COLLECTION
+  COMPLETED
+}
+
+enum CardCategory {
+  TOLLYWOOD_HERO
+  TOLLYWOOD_HEROINE
+  ANIMATED_CHARACTER
+}
+
+enum CardStatus {
+  IN_PACK
+  ON_BENCH
+  COLLECTED
+  DISCARDED
+}
+
+model GameRoom {
+  id        String       @id @default(uuid())
+  roomCode  String       @unique
+  status    RoomStatus   @default(WAITING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  players   GamePlayer[]
+  match     GameMatch?
+}
+
+model GamePlayer {
+  id             String       @id @default(uuid())
+  roomId         String
+  playerNumber   Int
+  playerName     String
+  sessionToken   String
+  socketId       String?
+  connected      Boolean      @default(true)
+  joinedAt       DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+  room           GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  ownedCards     PlayerCard[] @relation("OwnedCards")
+  collectedCards PlayerCard[] @relation("CollectedCards")
+
+  @@unique([roomId, playerNumber])
+  @@unique([roomId, sessionToken])
+  @@index([socketId])
+}
+
+model Card {
+  id            String       @id @default(uuid())
+  cardCode      String       @unique
+  characterId   String
+  characterName String
+  category      CardCategory
+  tagline       String
+  imageUrl      String
+  createdAt     DateTime     @default(now())
+  playerCards   PlayerCard[]
+
+  @@index([characterId])
+}
+
+model GameMatch {
+  id                       String       @id @default(uuid())
+  roomId                   String       @unique
+  currentTurn              Int          @default(1)
+  turnNumber               Int          @default(1)
+  status                   MatchStatus  @default(WAITING)
+  winnerId                 String?
+  lastRoundWinnerId        String?
+  lastMatchedCharacterId   String?
+  lastMatchedCharacterName String?
+  lastMatchedImageUrl      String?
+  lastActionMessage        String?
+  pendingWinnerId          String?
+  pendingCharacterId       String?
+  pendingCharacterName     String?
+  pendingImageUrl          String?
+  pendingActorCardId       String?
+  pendingOpponentCardId    String?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  room                     GameRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerCards              PlayerCard[]
+}
+
+model PlayerCard {
+  id                  String      @id @default(uuid())
+  matchId             String
+  playerId            String
+  collectedByPlayerId String?
+  cardId              String
+  position            Int
+  benchOrder          Int?
+  status              CardStatus  @default(IN_PACK)
+  updatedAt           DateTime    @updatedAt
+  match               GameMatch   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player              GamePlayer  @relation("OwnedCards", fields: [playerId], references: [id], onDelete: Cascade)
+  collectedByPlayer   GamePlayer? @relation("CollectedCards", fields: [collectedByPlayerId], references: [id], onDelete: SetNull)
+  card                Card        @relation(fields: [cardId], references: [id], onDelete: Restrict)
+
+  @@unique([matchId, playerId, position])
+  @@index([matchId, playerId, status])
+  @@index([matchId, collectedByPlayerId, status])
+}

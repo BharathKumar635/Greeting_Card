@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@keyframes cardEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes matchPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes collectSweep {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-enter {
+  animation: cardEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-match-pop {
+  animation: matchPop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-collect-sweep {
+  animation: collectSweep 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.shared-stack-canvas {
+  width: 264px;
+  height: calc(368px + var(--stack-extra, 0) * 34px);
+}
+
+.shared-stack-card {
+  top: calc(var(--card-idx, 0) * 34px);
+}
+
+@media (min-width: 640px) {
+  .shared-stack-canvas {
+    width: 340px;
+    height: calc(472px + var(--stack-extra, 0) * 40px);
+  }
+
+  .shared-stack-card {
+    top: calc(var(--card-idx, 0) * 40px);
+  }
+}
