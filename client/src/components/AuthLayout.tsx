@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, Mail, Sparkles } from 'lucide-react';
+import { Heart, ShieldCheck, Sparkles } from 'lucide-react';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -176,8 +176,8 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               Festive Cards
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Mail className="h-3.5 w-3.5 text-amber-300" />
-              Verified Accounts
+              <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
+              Secure Sessions
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-emerald-300" />

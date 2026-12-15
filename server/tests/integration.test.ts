@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { AuthoritativeGameState } from '../src/game/types';
 import { prisma } from '../src/prisma/client';
-import { setEmailSenderForTests } from '../src/services/emailService';
 import { createSocketServer } from '../src/socket/socketServer';
 
 function waitForEvent<T>(socket: ClientSocket, event: string): Promise<T> {
@@ -15,31 +14,18 @@ function waitForEvent<T>(socket: ClientSocket, event: string): Promise<T> {
   });
 }
 
-async function createVerifiedPlayerSession(
+async function createPlayerSession(
   baseUrl: string,
   name: string,
   email: string
 ): Promise<{ cookieHeader: string; userId: string }> {
-  let verificationToken = '';
-  setEmailSenderForTests(async (msg) => {
-    const m = msg.text.match(/token=([a-f0-9]+)/i);
-    if (m) verificationToken = m[1];
-    return { id: 'integration-test-email-id' };
-  });
-
   const password = 'PlayerPassword1!';
   const regRes = await request(baseUrl).post('/api/auth/register').send({
     name,
     email,
     password,
-    confirmPassword: password,
   });
   expect(regRes.status).toBe(201);
-
-  const verifyRes = await request(baseUrl).get(
-    `/api/auth/verify-email?token=${verificationToken}`
-  );
-  expect(verifyRes.status).toBe(200);
 
   const loginRes = await request(baseUrl)
     .post('/api/auth/login')
@@ -83,14 +69,13 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     const email2 = `mp-p2-${ts}@example.com`;
     createdEmails.push(email1, email2);
 
-    p1Cookie = (await createVerifiedPlayerSession(baseUrl, 'Player 1', email1))
+    p1Cookie = (await createPlayerSession(baseUrl, 'Player 1', email1))
       .cookieHeader;
-    p2Cookie = (await createVerifiedPlayerSession(baseUrl, 'Player 2', email2))
+    p2Cookie = (await createPlayerSession(baseUrl, 'Player 2', email2))
       .cookieHeader;
   });
 
   afterAll(async () => {
-    setEmailSenderForTests(null);
     for (const code of createdRoomCodes) {
       await prisma.gameRoom.deleteMany({ where: { roomCode: code } });
     }

@@ -35,24 +35,15 @@ enum CardStatus {
 }
 
 model User {
-  id                         String        @id @default(uuid())
-  name                       String
-  email                      String        @unique
-  passwordHash               String
-  emailVerified              Boolean       @default(false)
-  verificationTokenHash      String?
-  verificationTokenExpiresAt DateTime?
-  lastVerificationSentAt     DateTime?
-  passwordResetTokenHash     String?
-  passwordResetExpiresAt     DateTime?
-  createdAt                  DateTime      @default(now())
-  updatedAt                  DateTime      @updatedAt
-  lastLoginAt                DateTime?
-  sessions                   UserSession[]
-  gamePlayers                GamePlayer[]
-
-  @@index([verificationTokenHash])
-  @@index([passwordResetTokenHash])
+  id           String        @id @default(uuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  lastLoginAt  DateTime?
+  sessions     UserSession[]
+  gamePlayers  GamePlayer[]
 }
 
 model UserSession {

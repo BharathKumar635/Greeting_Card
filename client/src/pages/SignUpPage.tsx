@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
@@ -9,18 +9,11 @@ import {
   Loader2,
   Lock,
   Mail,
-  MailCheck,
-  MailWarning,
-  Send,
   User,
   UserPlus,
 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
-import {
-  ApiRequestError,
-  registerApi,
-  resendVerificationApi,
-} from '../services/api';
+import { registerApi } from '../services/api';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -56,35 +49,22 @@ function evaluatePasswordStrength(password: string) {
 }
 
 export function SignUpPage() {
+  const navigate = useNavigate();
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
-  const [initialEmailSent, setInitialEmailSent] = useState(false);
-  const [deliveryStatusMessage, setDeliveryStatusMessage] = useState<string | null>(null);
-  const [deliveryErrorMessage, setDeliveryErrorMessage] = useState<string | null>(null);
-  const [isResending, setIsResending] = useState(false);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const strength = evaluatePasswordStrength(password);
 
-  useEffect(() => {
-    if (cooldownSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      setCooldownSeconds((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [cooldownSeconds]);
-
   const validateInputs = (): string | null => {
     if (name.trim().length < 2) {
-      return 'Full name must be at least 2 characters.';
+      return 'Name must be at least 2 characters.';
     }
     if (!EMAIL_REGEX.test(email.trim())) {
       return 'Please enter a valid email address.';
@@ -99,9 +79,6 @@ export function SignUpPage() {
     ) {
       return 'Password must include uppercase, lowercase, and a number.';
     }
-    if (password !== confirmPassword) {
-      return 'Password and Confirm Password do not match.';
-    }
     return null;
   };
 
@@ -109,6 +86,7 @@ export function SignUpPage() {
     e.preventDefault();
     if (isSubmitting) return;
     setError(null);
+    setSuccessMessage(null);
 
     const validationError = validateInputs();
     if (validationError) {
@@ -122,196 +100,64 @@ export function SignUpPage() {
         name: name.trim(),
         email: email.trim(),
         password,
-        confirmPassword,
       });
 
-      setPendingEmail(result.user.email);
-      setInitialEmailSent(result.emailSent);
-      setDeliveryStatusMessage(
-        result.emailSent ? 'Verification email sent successfully.' : null
-      );
-      setDeliveryErrorMessage(null);
-      setCooldownSeconds(result.emailSent ? 60 : 0);
+      setSuccessMessage(result.message);
+      window.setTimeout(() => {
+        navigate('/login?registered=1', { replace: true });
+      }, 900);
     } catch (err) {
-      if (
-        err instanceof ApiRequestError &&
-        err.code === 'EMAIL_DELIVERY_FAILED' &&
-        err.details?.canResend &&
-        typeof err.details?.email === 'string'
-      ) {
-        // Account created unverified, but the mail provider rejected or failed delivery:
-        // Do NOT display a success message; surface the exact error and allow Resend!
-        setPendingEmail(err.details.email);
-        setInitialEmailSent(false);
-        setDeliveryStatusMessage(null);
-        setDeliveryErrorMessage(err.message);
-        setCooldownSeconds(0);
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to create account. Please try again.'
-        );
-      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to create account. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleResend = async () => {
-    if (!pendingEmail || cooldownSeconds > 0 || isResending) return;
-    setDeliveryStatusMessage(null);
-    setDeliveryErrorMessage(null);
-    setIsResending(true);
-    try {
-      const res = await resendVerificationApi(pendingEmail);
-      if (res.emailSent) {
-        setInitialEmailSent(true);
-        setDeliveryStatusMessage('Verification email sent successfully.');
-        setCooldownSeconds(60);
-      } else {
-        setDeliveryStatusMessage(res.message);
-      }
-    } catch (err) {
-      setDeliveryErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Unable to resend verification email.'
-      );
-    } finally {
-      setIsResending(false);
-    }
-  };
-
-  if (pendingEmail) {
-    return (
-      <AuthLayout>
-        <div className="mx-auto w-full max-w-md text-center">
-          <div
-            className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border ${
-              initialEmailSent
-                ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-300'
-                : 'border-amber-400/40 bg-amber-500/20 text-amber-300'
-            }`}
-          >
-            {initialEmailSent ? (
-              <MailCheck className="h-8 w-8" />
-            ) : (
-              <MailWarning className="h-8 w-8" />
-            )}
-          </div>
-
-          <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-            Your account is almost ready!
-          </h1>
-
-          {initialEmailSent ? (
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              We have sent a verification link to your email address (
-              <strong className="text-amber-200">{pendingEmail}</strong>). Please
-              verify your email to activate your account.
-            </p>
-          ) : (
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Your account for{' '}
-              <strong className="text-amber-200">{pendingEmail}</strong> was
-              created, but the verification email could not be delivered yet.
-            </p>
-          )}
-
-          {deliveryStatusMessage && (
-            <div
-              role="status"
-              className="mt-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-left text-xs text-emerald-200 sm:text-sm"
-            >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-              <span>{deliveryStatusMessage}</span>
-            </div>
-          )}
-
-          {deliveryErrorMessage && (
-            <div
-              role="alert"
-              className="mt-5 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-left text-xs text-rose-200 sm:text-sm"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{deliveryErrorMessage}</span>
-            </div>
-          )}
-
-          <p className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-400">
-            Please check your inbox and <strong>Spam / Junk</strong> folder for
-            an email from Greeting Card Game.
-          </p>
-
-          <div className="mt-5 space-y-3">
-            <p className="text-xs font-medium text-slate-400">
-              Didn&apos;t receive the email? Resend verification email.
-            </p>
-            <button
-              type="button"
-              onClick={handleResend}
-              disabled={cooldownSeconds > 0 || isResending}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-400/50 bg-indigo-500/20 px-5 py-3 text-sm font-bold text-indigo-100 transition hover:bg-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isResending ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending Verification Email...
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" />
-                  {cooldownSeconds > 0
-                    ? `Resend Verification Email (${cooldownSeconds}s)`
-                    : 'Resend Verification Email'}
-                </>
-              )}
-            </button>
-
-            <Link
-              to="/login"
-              className="inline-flex w-full items-center justify-center rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 px-5 py-3 text-sm font-black text-slate-950 uppercase transition hover:brightness-110"
-            >
-              Go to Sign In
-            </Link>
-          </div>
-        </div>
-      </AuthLayout>
-    );
-  }
-
   return (
     <AuthLayout>
       <div className="mx-auto w-full max-w-md">
-        <div className="mb-5">
+        <div className="mb-6">
           <h1 className="text-3xl font-black tracking-tight text-white">
             Create Account
           </h1>
           <p className="mt-1.5 text-sm text-slate-300">
-            Join the Greeting Card table and challenge friends in real time.
+            Sign up in seconds and join the Greeting Card table.
           </p>
         </div>
+
+        {successMessage && (
+          <div
+            role="status"
+            className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm text-emerald-200"
+          >
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{successMessage} Redirecting to Sign In...</span>
+          </div>
+        )}
 
         {error && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200"
+            className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-sm text-rose-200"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="signup-name"
               className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
             >
-              Full Name
+              Name
             </label>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 id="signup-name"
@@ -320,8 +166,8 @@ export function SignUpPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Your full name"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-2.5 pr-4 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
+                placeholder="Your name"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-3 pr-4 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
               />
             </div>
           </div>
@@ -331,9 +177,9 @@ export function SignUpPage() {
               htmlFor="signup-email"
               className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
             >
-              Email Address
+              Email
             </label>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 id="signup-email"
@@ -343,7 +189,7 @@ export function SignUpPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-2.5 pr-4 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-3 pr-4 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
               />
             </div>
           </div>
@@ -355,7 +201,7 @@ export function SignUpPage() {
             >
               Password
             </label>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 id="signup-password"
@@ -365,7 +211,7 @@ export function SignUpPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Min 8 chars, upper, lower & number"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-2.5 pr-11 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
+                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-3 pr-11 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
               />
               <button
                 type="button"
@@ -435,45 +281,9 @@ export function SignUpPage() {
             )}
           </div>
 
-          <div>
-            <label
-              htmlFor="signup-confirm"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
-            >
-              Confirm Password
-            </label>
-            <div className="relative mt-1">
-              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                id="signup-confirm"
-                type={showConfirmPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your password"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950/80 py-2.5 pr-11 pl-10 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                aria-label={
-                  showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
-                }
-                className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-white"
-              >
-                {showConfirmPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-          </div>
-
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || Boolean(successMessage)}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-6 py-3.5 text-sm font-black tracking-wide text-slate-950 uppercase shadow-lg shadow-amber-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? (
@@ -490,7 +300,7 @@ export function SignUpPage() {
           </button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-slate-400">
+        <p className="mt-6 text-center text-sm text-slate-400">
           Already have an account?{' '}
           <Link
             to="/login"

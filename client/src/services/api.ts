@@ -6,19 +6,12 @@ const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
 export class ApiRequestError extends Error {
   public readonly status: number;
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
 
-  constructor(
-    message: string,
-    status: number,
-    code = 'REQUEST_ERROR',
-    details?: Record<string, unknown>
-  ) {
+  constructor(message: string, status: number, code = 'REQUEST_ERROR') {
     super(message);
     this.name = 'ApiRequestError';
     this.status = status;
     this.code = code;
-    this.details = details;
   }
 }
 
@@ -47,8 +40,7 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
     const message =
       json?.error?.message || `Request failed with status ${res.status}`;
     const code = json?.error?.code || 'REQUEST_ERROR';
-    const details = json?.error?.details as Record<string, unknown> | undefined;
-    throw new ApiRequestError(message, res.status, code, details);
+    throw new ApiRequestError(message, res.status, code);
   }
   return json as T;
 }
@@ -57,13 +49,7 @@ export async function registerApi(params: {
   name: string;
   email: string;
   password: string;
-  confirmPassword: string;
-}): Promise<{
-  message: string;
-  emailSent: boolean;
-  emailId?: string;
-  user: AuthUser;
-}> {
+}): Promise<{ message: string; user: AuthUser }> {
   const res = await fetch(`${API_BASE}/api/auth/register`, {
     method: 'POST',
     credentials: 'include',
@@ -72,15 +58,11 @@ export async function registerApi(params: {
   });
   const parsed = await parseJsonResponse<{
     ok: true;
-    emailSent: boolean;
-    emailId?: string;
     message: string;
     data: { user: AuthUser };
   }>(res);
   return {
     message: parsed.message,
-    emailSent: Boolean(parsed.emailSent),
-    emailId: parsed.emailId,
     user: parsed.data.user,
   };
 }
@@ -124,84 +106,6 @@ export async function getMeApi(): Promise<AuthUser | null> {
     data: { user: AuthUser };
   }>(res);
   return parsed.data.user;
-}
-
-const inFlightVerifyTokens = new Map<string, Promise<string>>();
-
-export async function verifyEmailApi(token: string): Promise<string> {
-  const trimmed = token.trim();
-  const existing = inFlightVerifyTokens.get(trimmed);
-  if (existing) {
-    return existing;
-  }
-
-  const requestPromise = (async () => {
-    const res = await fetch(`${API_BASE}/api/auth/verify-email`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: trimmed }),
-    });
-    const parsed = await parseJsonResponse<{ ok: true; message: string }>(res);
-    return parsed.message;
-  })();
-
-  inFlightVerifyTokens.set(trimmed, requestPromise);
-  try {
-    return await requestPromise;
-  } finally {
-    window.setTimeout(() => inFlightVerifyTokens.delete(trimmed), 2000);
-  }
-}
-
-export async function resendVerificationApi(email: string): Promise<{
-  message: string;
-  emailSent: boolean;
-  emailId?: string;
-}> {
-  const res = await fetch(`${API_BASE}/api/auth/resend-verification`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  const parsed = await parseJsonResponse<{
-    ok: true;
-    emailSent: boolean;
-    emailId?: string;
-    message: string;
-  }>(res);
-  return {
-    message: parsed.message,
-    emailSent: Boolean(parsed.emailSent),
-    emailId: parsed.emailId,
-  };
-}
-
-export async function forgotPasswordApi(email: string): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  const parsed = await parseJsonResponse<{ ok: true; message: string }>(res);
-  return parsed.message;
-}
-
-export async function resetPasswordApi(params: {
-  token: string;
-  password: string;
-  confirmPassword: string;
-}): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  const parsed = await parseJsonResponse<{ ok: true; message: string }>(res);
-  return parsed.message;
 }
 
 export async function createRoomApi(params: {

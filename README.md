@@ -90,13 +90,8 @@ cp .env.example .env
 | `PORT` | Backend server port | `3001` |
 | `BACKEND_PORT` | Host port mapped to backend `3001` | `3001` |
 | `CLIENT_URL` | Allowed CORS origin matching browser URL | `http://localhost:5173` |
-| `FRONTEND_URL` | Deployed frontend base URL for CORS & email links | `http://localhost:5173` |
-| `SESSION_SECRET` | Secret key for HMAC token & session hashing | `replace_with_32+_char_random_secret` |
-| `EMAIL_USER` | Gmail address used for SMTP authentication | `yourgmail@gmail.com` |
-| `EMAIL_APP_PASSWORD` | 16-character Google App Password (with 2FA enabled) | `your_google_app_password` |
-| `EMAIL_FROM` | Sender display name and Gmail address | `Greeting Card Game <yourgmail@gmail.com>` |
-| `EMAIL_VERIFICATION_URL` | Frontend email verification route URL | `http://localhost:5173/verify-email` |
-| `PASSWORD_RESET_URL` | Frontend password reset route URL | `http://localhost:5173/reset-password` |
+| `FRONTEND_URL` | Deployed frontend base URL for CORS | `http://localhost:5173` |
+| `SESSION_SECRET` | Secret key for HMAC session token hashing | `replace_with_32+_char_random_secret` |
 | `DATABASE_URL` | Local Node dev PostgreSQL connection string | `postgresql://postgres:change_me_local_password@localhost:5432/greeting_card_game?schema=public` |
 | `FRONTEND_PORT` | Host port mapped to Nginx `80` | `5173` |
 | `VITE_API_URL` | Optional API base URL (empty for Nginx proxy) | `` |
@@ -225,11 +220,6 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
   - `FRONTEND_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
   - `CLIENT_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
   - `SESSION_SECRET=<Strong random secret string>`
-  - `EMAIL_USER=<Your Gmail address, e.g. yourgmail@gmail.com>`
-  - `EMAIL_APP_PASSWORD=<Your 16-character Google App Password>`
-  - `EMAIL_FROM=<Greeting Card Game <yourgmail@gmail.com>>`
-  - `EMAIL_VERIFICATION_URL=https://greeting-card-frontend.onrender.com/verify-email`
-  - `PASSWORD_RESET_URL=https://greeting-card-frontend.onrender.com/reset-password`
   - `RUN_MIGRATIONS=true`
   - *(Render automatically injects `PORT`; the server binds `0.0.0.0:$PORT`.)*
 
@@ -246,11 +236,4 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
   - **Source**: `/*`
   - **Destination**: `/index.html`
   - **Action**: `Rewrite`
-  *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode`, `/verify-email`, and `/reset-password` work.)*
-
-### 4. Email Provider Setup (Gmail SMTP with Nodemailer)
-
-1. Enable **2-Step Verification** on the Google/Gmail account you want to send emails from.
-2. Open your Google Account **Security → App passwords**, generate a new App Password (16 characters), and store it in `EMAIL_APP_PASSWORD`.
-3. Set `EMAIL_USER=yourgmail@gmail.com` and `EMAIL_FROM=Greeting Card Game <yourgmail@gmail.com>`.
-4. The backend connects via Nodemailer to `smtp.gmail.com` on port `465` with `secure: true` (TLS). Never commit `EMAIL_APP_PASSWORD` or `.env` files to GitHub.
+  *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode`, `/login`, and `/signup` work.)*

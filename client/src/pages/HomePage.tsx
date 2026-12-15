@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
-  BadgeCheck,
   Layers,
   Loader2,
   LogOut,
@@ -133,17 +132,9 @@ export function HomePage() {
               <User className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-extrabold text-white">
-                  {user.name}
-                </span>
-                {user.emailVerified && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                    <BadgeCheck className="h-3 w-3" />
-                    Verified
-                  </span>
-                )}
-              </div>
+              <span className="text-sm font-extrabold text-white">
+                {user.name}
+              </span>
               <p className="text-xs text-slate-400">{user.email}</p>
             </div>
           </div>

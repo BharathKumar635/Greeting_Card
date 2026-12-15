@@ -77,23 +77,3 @@ export class ConflictError extends AppError {
     super(message, 409, code);
   }
 }
-
-export class RateLimitError extends AppError {
-  constructor(message = 'Too many requests. Please try again later.', code = 'RATE_LIMITED') {
-    super(message, 429, code);
-  }
-}
-
-export class EmailDeliveryError extends AppError {
-  public readonly details?: Record<string, unknown>;
-
-  constructor(
-    message = 'Unable to send verification email. Please try again.',
-    code = 'EMAIL_DELIVERY_FAILED',
-    statusCode = 502,
-    details?: Record<string, unknown>
-  ) {
-    super(message, statusCode, code);
-    this.details = details;
-  }
-}

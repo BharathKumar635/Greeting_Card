@@ -4,10 +4,6 @@ import {
   loginUser,
   logoutSession,
   registerUser,
-  requestPasswordReset,
-  resendVerificationEmail,
-  resetPasswordWithToken,
-  verifyEmailToken,
 } from '../services/authService';
 import {
   clearSessionCookie,
@@ -23,46 +19,21 @@ const passwordSchema = z
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter.')
   .regex(/[0-9]/, 'Password must contain at least one number.');
 
-const registerSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(2, 'Full name must be at least 2 characters.')
-      .max(60, 'Full name cannot exceed 60 characters.'),
-    email: z.string().trim().email('Please enter a valid email address.'),
-    password: passwordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Password and confirm password do not match.',
-    path: ['confirmPassword'],
-  });
+const registerSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Name must be at least 2 characters.')
+    .max(60, 'Name cannot exceed 60 characters.'),
+  email: z.string().trim().email('Please enter a valid email address.'),
+  password: passwordSchema,
+});
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address.'),
   password: z.string().min(1, 'Password is required.'),
   rememberMe: z.boolean().optional().default(true),
 });
-
-const emailOnlySchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address.'),
-});
-
-const verifyTokenSchema = z.object({
-  token: z.string().trim().min(1, 'Verification token is required.'),
-});
-
-const resetPasswordSchema = z
-  .object({
-    token: z.string().trim().min(1, 'Reset token is required.'),
-    password: passwordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Password and confirm password do not match.',
-    path: ['confirmPassword'],
-  });
 
 export async function handleRegister(
   req: Request,
@@ -79,9 +50,7 @@ export async function handleRegister(
 
     res.status(201).json({
       ok: true,
-      emailSent: result.emailSent,
-      emailId: result.emailId,
-      message: 'Verification email sent successfully.',
+      message: 'Account created successfully! Please sign in.',
       data: {
         user: result.user,
       },
@@ -130,92 +99,6 @@ export async function handleLogout(
     res.status(200).json({
       ok: true,
       message: 'Signed out successfully.',
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function handleVerifyEmail(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const rawToken =
-      typeof req.query.token === 'string'
-        ? req.query.token
-        : (req.body?.token as string | undefined);
-    const parsed = verifyTokenSchema.parse({ token: rawToken ?? '' });
-
-    await verifyEmailToken(parsed.token);
-
-    res.status(200).json({
-      ok: true,
-      message: 'Your email has been verified! You can now sign in.',
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function handleResendVerification(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const parsed = emailOnlySchema.parse(req.body ?? {});
-    const result = await resendVerificationEmail(parsed.email);
-
-    res.status(200).json({
-      ok: true,
-      emailSent: result.emailSent,
-      ...(result.emailId ? { emailId: result.emailId } : {}),
-      message: result.emailSent
-        ? 'Verification email sent successfully. Please check your inbox and spam folder.'
-        : 'If an unverified account exists for that email, a verification link has been sent.',
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function handleForgotPassword(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const parsed = emailOnlySchema.parse(req.body ?? {});
-    await requestPasswordReset(parsed.email);
-
-    res.status(200).json({
-      ok: true,
-      message:
-        'If an account with that email exists, a password reset link has been sent.',
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function handleResetPassword(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const parsed = resetPasswordSchema.parse(req.body ?? {});
-    await resetPasswordWithToken({
-      token: parsed.token,
-      password: parsed.password,
-    });
-
-    res.status(200).json({
-      ok: true,
-      message:
-        'Your password has been updated. Please sign in with your new password.',
     });
   } catch (err) {
     next(err);

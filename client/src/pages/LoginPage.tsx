@@ -9,10 +9,9 @@ import {
   Lock,
   LogIn,
   Mail,
-  Send,
 } from 'lucide-react';
 import { AuthLayout } from '../components/AuthLayout';
-import { ApiRequestError, resendVerificationApi } from '../services/api';
+import { ApiRequestError } from '../services/api';
 import { useAuth } from '../store/authStore';
 
 export function LoginPage() {
@@ -27,26 +26,20 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [needsVerification, setNeedsVerification] = useState(false);
-  const [resendStatus, setResendStatus] = useState<string | null>(null);
-  const [isResending, setIsResending] = useState(false);
+  const [accountNotFound, setAccountNotFound] = useState(false);
 
-  const verifiedBanner =
-    searchParams.get('verified') === '1'
-      ? 'Your email has been verified! Please sign in to continue.'
-      : null;
-  const resetBanner =
-    searchParams.get('reset') === '1'
-      ? 'Your password has been updated. Sign in with your new password.'
+  const registeredBanner =
+    searchParams.get('registered') === '1'
+      ? 'Account created successfully! Please sign in to start playing.'
       : null;
   const redirectTarget =
     (location.state as { from?: string } | null)?.from || '/';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
-    setResendStatus(null);
-    setNeedsVerification(false);
+    setAccountNotFound(false);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
@@ -59,34 +52,16 @@ export function LoginPage() {
       await login(trimmedEmail, password, rememberMe);
       navigate(redirectTarget, { replace: true });
     } catch (err) {
-      if (err instanceof ApiRequestError && err.code === 'EMAIL_NOT_VERIFIED') {
-        setNeedsVerification(true);
+      if (err instanceof ApiRequestError && err.code === 'ACCOUNT_NOT_FOUND') {
+        setAccountNotFound(true);
       }
-      setError(
-        err instanceof Error ? err.message : 'Unable to sign in. Please try again.'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) return;
-    setIsResending(true);
-    setResendStatus(null);
-    setError(null);
-    try {
-      const res = await resendVerificationApi(trimmedEmail);
-      setResendStatus(res.message);
-    } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to resend verification email.'
+          : 'Unable to sign in. Please try again.'
       );
     } finally {
-      setIsResending(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -102,13 +77,13 @@ export function LoginPage() {
           </p>
         </div>
 
-        {(verifiedBanner || resetBanner || resendStatus) && (
+        {registeredBanner && (
           <div
             role="status"
             className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm text-emerald-200"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            <span>{resendStatus || verifiedBanner || resetBanner}</span>
+            <span>{registeredBanner}</span>
           </div>
         )}
 
@@ -121,20 +96,13 @@ export function LoginPage() {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <span>{error}</span>
             </div>
-            {needsVerification && (
-              <button
-                type="button"
-                onClick={handleResendVerification}
-                disabled={isResending}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/30 disabled:opacity-60"
+            {accountNotFound && (
+              <Link
+                to="/signup"
+                className="mt-2.5 inline-block text-xs font-bold text-amber-300 underline transition hover:text-amber-200"
               >
-                {isResending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Send className="h-3.5 w-3.5" />
-                )}
-                Resend Verification Email
-              </button>
+                Create an account now
+              </Link>
             )}
           </div>
         )}
@@ -145,7 +113,7 @@ export function LoginPage() {
               htmlFor="login-email"
               className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
             >
-              Email Address
+              Email
             </label>
             <div className="relative mt-1.5">
               <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -163,20 +131,12 @@ export function LoginPage() {
           </div>
 
           <div>
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
-              >
-                Password
-              </label>
-              <Link
-                to="/forgot-password"
-                className="text-xs font-semibold text-amber-300 transition hover:text-amber-200"
-              >
-                Forgot Password?
-              </Link>
-            </div>
+            <label
+              htmlFor="login-password"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+            >
+              Password
+            </label>
             <div className="relative mt-1.5">
               <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input

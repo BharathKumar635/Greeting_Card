@@ -7,13 +7,10 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GameRoomPage } from './pages/GameRoomPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SignUpPage } from './pages/SignUpPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AuthProvider, useAuth } from './store/authStore';
 import { GameProvider } from './store/gameStore';
 
@@ -77,23 +74,6 @@ export function App() {
               element={
                 <PublicOnlyRoute>
                   <SignUpPage />
-                </PublicOnlyRoute>
-              }
-            />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route
-              path="/forgot-password"
-              element={
-                <PublicOnlyRoute>
-                  <ForgotPasswordPage />
-                </PublicOnlyRoute>
-              }
-            />
-            <Route
-              path="/reset-password"
-              element={
-                <PublicOnlyRoute>
-                  <ResetPasswordPage />
                 </PublicOnlyRoute>
               }
             />

@@ -27,16 +27,6 @@ services:
         sync: false
       - key: CLIENT_URL
         sync: false
-      - key: EMAIL_USER
-        sync: false
-      - key: EMAIL_APP_PASSWORD
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: EMAIL_VERIFICATION_URL
-        sync: false
-      - key: PASSWORD_RESET_URL
-        sync: false
 
   - type: web
     name: greeting-card-frontend
