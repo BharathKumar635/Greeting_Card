@@ -49,8 +49,9 @@ services:
       CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       SESSION_SECRET: ${SESSION_SECRET:-local-docker-compose-session-secret-change-in-prod}
-      EMAIL_PROVIDER_API_KEY: ${EMAIL_PROVIDER_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-Greeting Card Game <onboarding@resend.dev>}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_APP_PASSWORD: ${EMAIL_APP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
       EMAIL_VERIFICATION_URL: ${EMAIL_VERIFICATION_URL:-http://localhost:5173/verify-email}
       PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost:5173/reset-password}
       RUN_MIGRATIONS: "false"

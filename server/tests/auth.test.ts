@@ -343,4 +343,62 @@ describe('Authentication, Verification, Password Reset, Sessions & Protected Rou
 
     expect((await agent.get('/api/auth/me')).status).toBe(401);
   });
+
+  it('validates Gmail SMTP configuration, strips spaces from App Password, and rejects invalid/placeholder credentials safely', async () => {
+    const { getConfiguredGmailConfig, createGmailTransporter, sendVerificationEmail } =
+      await import('../src/services/emailService');
+
+    const prevUser = process.env.EMAIL_USER;
+    const prevPass = process.env.EMAIL_APP_PASSWORD;
+    const prevFrom = process.env.EMAIL_FROM;
+
+    try {
+      // Placeholder values rejected
+      process.env.EMAIL_USER = 'yourgmail@gmail.com';
+      process.env.EMAIL_APP_PASSWORD = 'your_google_app_password';
+      expect(() => getConfiguredGmailConfig()).toThrow('EMAIL_USER');
+
+      // Missing app password rejected
+      process.env.EMAIL_USER = 'sender@gmail.com';
+      process.env.EMAIL_APP_PASSWORD = '';
+      expect(() => getConfiguredGmailConfig()).toThrow('EMAIL_APP_PASSWORD');
+
+      // Valid config normalizes spaces in 16-char Google App Password and targets smtp.gmail.com:465 secure TLS
+      process.env.EMAIL_USER = 'sender@gmail.com';
+      process.env.EMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+      process.env.EMAIL_FROM = 'Greeting Card Game <sender@gmail.com>';
+      const cfg = getConfiguredGmailConfig();
+      expect(cfg).toEqual({
+        user: 'sender@gmail.com',
+        appPassword: 'abcdefghijklmnop',
+        from: 'Greeting Card Game <sender@gmail.com>',
+      });
+
+      const transporter = createGmailTransporter(cfg);
+      const opts = transporter.options as {
+        host?: string;
+        port?: number;
+        secure?: boolean;
+      };
+      expect(opts.host).toBe('smtp.gmail.com');
+      expect(opts.port).toBe(465);
+      expect(opts.secure).toBe(true);
+      transporter.close();
+
+      // Default sender with unconfigured credentials throws 503 EMAIL_NOT_CONFIGURED
+      setEmailSenderForTests(null);
+      process.env.EMAIL_USER = '';
+      await expect(
+        sendVerificationEmail({
+          to: 'test@example.com',
+          name: 'Tester',
+          token: 'tok123',
+        })
+      ).rejects.toMatchObject({ code: 'EMAIL_NOT_CONFIGURED', statusCode: 503 });
+    } finally {
+      process.env.EMAIL_USER = prevUser;
+      process.env.EMAIL_APP_PASSWORD = prevPass;
+      process.env.EMAIL_FROM = prevFrom;
+    }
+  });
 });

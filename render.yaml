@@ -27,7 +27,9 @@ services:
         sync: false
       - key: CLIENT_URL
         sync: false
-      - key: EMAIL_PROVIDER_API_KEY
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_APP_PASSWORD
         sync: false
       - key: EMAIL_FROM
         sync: false

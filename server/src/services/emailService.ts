@@ -1,4 +1,4 @@
-import { Resend } from 'resend';
+import nodemailer from 'nodemailer';
 import { EmailDeliveryError } from '../utils/errors';
 
 export interface OutgoingEmail {
@@ -52,39 +52,60 @@ function stripSurroundingQuotes(raw: string): string {
   return trimmed;
 }
 
-export function getConfiguredEmailFrom(): string {
-  const raw =
-    process.env.EMAIL_FROM || 'Greeting Card Game <onboarding@resend.dev>';
-  const cleaned = stripSurroundingQuotes(raw);
-  if (!cleaned || !cleaned.includes('@')) {
+export interface GmailSmtpConfig {
+  user: string;
+  appPassword: string;
+  from: string;
+}
+
+export function getConfiguredGmailConfig(): GmailSmtpConfig {
+  const rawUser = stripSurroundingQuotes(process.env.EMAIL_USER || '');
+  const rawPass = stripSurroundingQuotes(
+    process.env.EMAIL_APP_PASSWORD || ''
+  ).replace(/\s+/g, '');
+
+  if (
+    !rawUser ||
+    !rawUser.includes('@') ||
+    rawUser.toLowerCase() === 'yourgmail@gmail.com' ||
+    rawUser.includes('replace_with')
+  ) {
+    throw new EmailDeliveryError(
+      'Email service is not configured. Please set a valid EMAIL_USER.',
+      'EMAIL_NOT_CONFIGURED',
+      503
+    );
+  }
+
+  if (
+    !rawPass ||
+    rawPass === 'your_google_app_password' ||
+    rawPass.includes('replace_with')
+  ) {
+    throw new EmailDeliveryError(
+      'Email service is not configured. Please set a valid EMAIL_APP_PASSWORD.',
+      'EMAIL_NOT_CONFIGURED',
+      503
+    );
+  }
+
+  const rawFrom = stripSurroundingQuotes(
+    process.env.EMAIL_FROM || `Greeting Card Game <${rawUser}>`
+  );
+
+  if (!rawFrom || !rawFrom.includes('@') || rawFrom.includes('yourgmail@gmail.com')) {
     throw new EmailDeliveryError(
       'Invalid sender email configuration (EMAIL_FROM).',
       'EMAIL_CONFIG_ERROR',
       500
     );
   }
-  return cleaned;
-}
 
-export function getConfiguredResendApiKey(): string {
-  const raw =
-    process.env.EMAIL_PROVIDER_API_KEY?.trim() ||
-    process.env.RESEND_API_KEY?.trim() ||
-    '';
-
-  if (
-    !raw ||
-    raw.includes('replace_with') ||
-    raw === 're_test_placeholder'
-  ) {
-    throw new EmailDeliveryError(
-      'Email provider is not configured. Please set a valid EMAIL_PROVIDER_API_KEY.',
-      'EMAIL_NOT_CONFIGURED',
-      503
-    );
-  }
-
-  return raw;
+  return {
+    user: rawUser,
+    appPassword: rawPass,
+    from: rawFrom,
+  };
 }
 
 function escapeHtml(raw: string): string {
@@ -175,102 +196,141 @@ function renderEmailShell(params: {
 </html>`;
 }
 
-function mapProviderFailureMessage(params: {
-  statusCode?: number | null;
-  name?: string;
-  message?: string;
-}): string {
-  const msg = (params.message || '').toLowerCase();
+function classifySmtpError(err: unknown): {
+  userMessage: string;
+  providerCode: string;
+  errorCode?: string;
+  responseCode?: number;
+} {
+  const smtpErr = err as {
+    code?: string;
+    responseCode?: number;
+  };
+  const code = smtpErr?.code;
+  const responseCode = smtpErr?.responseCode;
 
-  if (
-    params.statusCode === 401 ||
-    params.name === 'invalid_api_key' ||
-    msg.includes('api key is invalid')
-  ) {
-    return 'Email delivery failed because the email provider API key is invalid.';
+  if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
+    return {
+      userMessage:
+        'Email delivery failed due to invalid Gmail SMTP credentials. Please check EMAIL_USER and EMAIL_APP_PASSWORD.',
+      providerCode: 'smtp_auth_failed',
+      errorCode: code,
+      responseCode,
+    };
   }
 
   if (
-    params.statusCode === 403 &&
-    (msg.includes('testing emails') || msg.includes('verify a domain'))
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNECTION' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'ESOCKET'
   ) {
-    return 'Email provider sandbox mode only allows sending to your verified Resend account email unless a custom sending domain is verified in Resend.';
+    return {
+      userMessage:
+        'Unable to connect to the Gmail SMTP server. Please try again later.',
+      providerCode: 'smtp_connection_failed',
+      errorCode: code,
+      responseCode,
+    };
   }
 
-  if (msg.includes('`to`') || msg.includes('recipient')) {
-    return 'Email provider rejected the recipient email address. Please enter a valid personal email address.';
+  if (responseCode === 550 || responseCode === 553 || code === 'EENVELOPE') {
+    return {
+      userMessage:
+        'Email delivery was rejected for the specified recipient address.',
+      providerCode: 'smtp_recipient_rejected',
+      errorCode: code,
+      responseCode,
+    };
   }
 
-  if (
-    params.statusCode === 422 ||
-    msg.includes('from') ||
-    msg.includes('domain')
-  ) {
-    return 'Email delivery was rejected due to an unverified or invalid sender address (EMAIL_FROM).';
-  }
+  return {
+    userMessage:
+      'Email service could not deliver the email. Please try again later.',
+    providerCode: 'smtp_delivery_failed',
+    errorCode: code,
+    responseCode,
+  };
+}
 
-  return 'Email provider rejected or could not deliver the email. Please try again.';
+export function createGmailTransporter(config: GmailSmtpConfig) {
+  return nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    auth: {
+      user: config.user,
+      pass: config.appPassword,
+    },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
 }
 
 const defaultEmailSender: EmailSenderFn = async (email) => {
-  const apiKey = getConfiguredResendApiKey();
-  const from = getConfiguredEmailFrom();
-  const resend = new Resend(apiKey);
+  const config = getConfiguredGmailConfig();
+  const transporter = createGmailTransporter(config);
 
-  let response: { data: { id: string } | null; error: { name?: string; statusCode?: number | null; message?: string } | null };
   try {
-    response = await resend.emails.send({
-      from,
+    const info = await transporter.sendMail({
+      from: config.from,
       to: email.to,
       subject: email.subject,
       html: email.html,
       text: email.text,
     });
+
+    if (!info.messageId || (Array.isArray(info.rejected) && info.rejected.length > 0)) {
+      console.error('[Email Delivery Rejected]', {
+        provider: 'gmail-smtp',
+        to: email.to,
+        subject: email.subject,
+        rejectedCount: info.rejected?.length ?? 0,
+      });
+      throw new EmailDeliveryError(
+        'Email delivery was rejected by the mail server.',
+        'EMAIL_DELIVERY_FAILED',
+        502,
+        {
+          providerCode: 'smtp_recipient_rejected',
+          canResend: true,
+          email: email.to,
+        }
+      );
+    }
+
+    return { id: info.messageId };
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : 'Network error';
+    if (err instanceof EmailDeliveryError) {
+      throw err;
+    }
+
+    const classified = classifySmtpError(err);
+    // Log strictly non-sensitive metadata (never log passwords, app passwords, or tokens)
     console.error('[Email Delivery Error]', {
-      provider: 'resend',
+      provider: 'gmail-smtp',
       to: email.to,
-      from,
       subject: email.subject,
-      message: errMsg,
-    });
-    throw new EmailDeliveryError(
-      'Unable to reach the email delivery service. Please try again.',
-      'EMAIL_DELIVERY_FAILED',
-      502
-    );
-  }
-
-  if (response.error || !response.data?.id) {
-    const errInfo = response.error ?? {
-      name: 'unknown_error',
-      statusCode: 502,
-      message: 'Provider did not return an email message ID.',
-    };
-    console.error('[Email Provider Rejection]', {
-      provider: 'resend',
-      statusCode: errInfo.statusCode,
-      name: errInfo.name,
-      message: errInfo.message,
-      to: email.to,
-      from,
-      subject: email.subject,
+      providerCode: classified.providerCode,
+      smtpCode: classified.errorCode ?? null,
+      responseCode: classified.responseCode ?? null,
     });
 
     throw new EmailDeliveryError(
-      mapProviderFailureMessage(errInfo),
+      classified.userMessage,
       'EMAIL_DELIVERY_FAILED',
       502,
       {
-        providerCode: errInfo.name ?? 'provider_error',
+        providerCode: classified.providerCode,
         canResend: true,
         email: email.to,
       }
     );
+  } finally {
+    transporter.close();
   }
-
-  return { id: response.data.id };
 };
 
 let activeEmailSender: EmailSenderFn = defaultEmailSender;

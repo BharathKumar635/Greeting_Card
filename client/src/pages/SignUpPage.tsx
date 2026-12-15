@@ -139,7 +139,7 @@ export function SignUpPage() {
         err.details?.canResend &&
         typeof err.details?.email === 'string'
       ) {
-        // Account created unverified, but Resend rejected or failed delivery:
+        // Account created unverified, but the mail provider rejected or failed delivery:
         // Do NOT display a success message; surface the exact error and allow Resend!
         setPendingEmail(err.details.email);
         setInitialEmailSent(false);
