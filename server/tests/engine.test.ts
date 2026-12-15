@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseAllowedOrigins } from '../src/app';
 import { buildShuffledPack } from '../src/game/deck';
 import {
   checkCharacterMatch,
@@ -274,5 +275,16 @@ describe('Character Matching, Pending Match & GET Collection', () => {
         { id: 'p2', totalScore: 50 },
       ])
     ).toBeNull();
+  });
+
+  it('normalizes trailing slashes and supports comma-separated CORS origins', () => {
+    expect(parseAllowedOrigins('https://greeting-card.onrender.com/')).toBe(
+      'https://greeting-card.onrender.com'
+    );
+    expect(
+      parseAllowedOrigins(
+        'https://greeting-card.onrender.com/, http://localhost:5173/'
+      )
+    ).toEqual(['https://greeting-card.onrender.com', 'http://localhost:5173']);
   });
 });

@@ -16,7 +16,10 @@ ENV VITE_SOCKET_URL=$VITE_SOCKET_URL
 RUN npm run build
 
 FROM nginx:1.27-alpine AS production
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV BACKEND_URL=http://localhost:3001
+ENV NGINX_ENVSUBST_FILTER=BACKEND_URL
+
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 80

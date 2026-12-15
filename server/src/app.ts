@@ -4,12 +4,30 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { prisma } from './prisma/client';
 import { roomRouter } from './routes/roomRoutes';
 
+export function parseAllowedOrigins(rawOrigin?: string): string | string[] {
+  const value = (rawOrigin || 'http://localhost:5173').trim();
+  if (value === '*') {
+    return '*';
+  }
+
+  const origins = value
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  if (origins.length <= 1) {
+    return origins[0] ?? 'http://localhost:5173';
+  }
+  return origins;
+}
+
 export function createApp(clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173') {
   const app = express();
+  const allowedOrigins = parseAllowedOrigins(clientOrigin);
 
   app.use(
     cors({
-      origin: clientOrigin,
+      origin: allowedOrigins,
       credentials: true,
     })
   );

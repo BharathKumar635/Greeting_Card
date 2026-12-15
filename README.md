@@ -194,3 +194,42 @@ The workflow in `.github/workflows/ci-cd.yml` runs automatically on every `push`
 2. **`docker-build` job** (runs after `test-and-build` succeeds):
    - Validates `docker compose config -q`.
    - Builds both `server/Dockerfile` (`target: production`) and `client/Dockerfile` (`target: production`) using Docker Buildx and GitHub Actions layer caching (`type=gha`).
+
+---
+
+## Deploying to Render
+
+This repository includes [render.yaml](render.yaml) and production-ready backend/frontend configurations for Render.
+
+### 1. PostgreSQL Database (Render Postgres)
+
+Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Internal Database URL** (for the backend service).
+
+### 2. Backend Service (Render Docker Web Service)
+
+- **Environment / Runtime**: `Docker`
+- **Root Directory**: `server`
+- **Dockerfile Path**: `./Dockerfile`
+- **Health Check Path**: `/api/health`
+- **Migrations**: `RUN_MIGRATIONS=true` (default in container) runs `npx prisma migrate deploy` and `node dist/prisma/seed.js` automatically on startup via `server/docker-entrypoint.sh`. If you configure a separate Render Pre-Deploy Command (`npx prisma migrate deploy && node dist/prisma/seed.js`), set `RUN_MIGRATIONS=false`.
+- **Environment Variables**:
+  - `NODE_ENV=production`
+  - `DATABASE_URL=<Render Postgres Internal Connection String>`
+  - `CLIENT_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
+  - `RUN_MIGRATIONS=true`
+  - *(Render automatically injects `PORT`; the server binds `0.0.0.0:$PORT`.)*
+
+### 3. Frontend Service (Render Static Site)
+
+- **Root Directory**: `client`
+- **Build Command**: `npm ci && npm run build`
+- **Publish Directory**: `dist`
+- **Environment Variables** (set before building):
+  - `VITE_API_URL=<Your Render Backend URL, e.g. https://greeting-card-backend.onrender.com>`
+  - `VITE_SOCKET_URL=<Your Render Backend URL, e.g. https://greeting-card-backend.onrender.com>`
+- **SPA Routing (Rewrite Rule)**:
+  Add a Rewrite rule in Render Dashboard (**Redirects/Rewrites**):
+  - **Source**: `/*`
+  - **Destination**: `/index.html`
+  - **Action**: `Rewrite`
+  *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode` work.)*

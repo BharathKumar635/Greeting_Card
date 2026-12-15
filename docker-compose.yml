@@ -47,6 +47,7 @@ services:
       NODE_ENV: production
       PORT: ${PORT:-3001}
       CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+      RUN_MIGRATIONS: "false"
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
     ports:
       - "${BACKEND_PORT:-3001}:3001"
@@ -76,6 +77,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:3001
     ports:
       - "${FRONTEND_PORT:-5173}:80"
     networks:

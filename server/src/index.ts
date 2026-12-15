@@ -5,6 +5,7 @@ import { prisma } from './prisma/client';
 import { createSocketServer } from './socket/socketServer';
 
 const PORT = Number(process.env.PORT) || 3001;
+const HOST = '0.0.0.0';
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 
 async function bootstrap() {
@@ -15,8 +16,8 @@ async function bootstrap() {
   const io = createSocketServer(httpServer, CLIENT_URL);
   app.set('io', io);
 
-  httpServer.listen(PORT, () => {
-    console.log(`Greeting Card Game server listening on http://localhost:${PORT}`);
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`Greeting Card Game server listening on http://${HOST}:${PORT}`);
   });
 }
 
