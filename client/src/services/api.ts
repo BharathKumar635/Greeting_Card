@@ -1,5 +1,19 @@
 import { AuthUser } from '../types/auth';
-import { AuthoritativeGameState, RoomSessionCredentials } from '../types/game';
+import {
+  AuthoritativeGameState,
+  CardCategoryType,
+  RoomSessionCredentials,
+} from '../types/game';
+
+export interface CatalogCardDto {
+  id: string;
+  cardCode: string;
+  characterId: string;
+  characterName: string;
+  category: CardCategoryType;
+  tagline: string;
+  imageUrl: string;
+}
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
 
@@ -135,6 +149,18 @@ export async function joinRoomApi(params: {
   });
   const parsed = await parseJsonResponse<RoomSuccessResponse>(res);
   return parsed.data;
+}
+
+export async function getCardsApi(): Promise<CatalogCardDto[]> {
+  const res = await fetch(`${API_BASE}/api/cards`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: { cards: CatalogCardDto[] };
+  }>(res);
+  return parsed.data.cards;
 }
 
 export async function getRoomApi(

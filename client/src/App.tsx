@@ -7,18 +7,23 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { EventsPage } from './pages/EventsPage';
 import { GameRoomPage } from './pages/GameRoomPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { OnlineBattlePage } from './pages/OnlineBattlePage';
+import { ProfilePage } from './pages/ProfilePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { ShopPage } from './pages/ShopPage';
 import { SignUpPage } from './pages/SignUpPage';
 import { AuthProvider, useAuth } from './store/authStore';
 import { GameProvider } from './store/gameStore';
 
 function AuthLoadingScreen() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 text-slate-200">
-      <Loader2 className="h-9 w-9 animate-spin text-amber-400" />
-      <p className="mt-3 text-sm font-medium text-slate-400">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#050611] text-white">
+      <Loader2 className="h-9 w-9 animate-spin text-[#853BFF]" />
+      <p className="mt-3 text-sm font-medium text-[#A78BFA]">
         Checking your session...
       </p>
     </div>
@@ -82,6 +87,46 @@ export function App() {
               element={
                 <ProtectedRoute>
                   <HomePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/shop"
+              element={
+                <ProtectedRoute>
+                  <ShopPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/events"
+              element={
+                <ProtectedRoute>
+                  <EventsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/online-battle"
+              element={
+                <ProtectedRoute>
+                  <OnlineBattlePage />
                 </ProtectedRoute>
               }
             />

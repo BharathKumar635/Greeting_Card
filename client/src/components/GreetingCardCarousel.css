@@ -1,0 +1,136 @@
+/* Continuous 360-Degree 3D Orbit Carousel (Chest-to-Legs Path, Never Stops on Hover) */
+
+.orbit-stage {
+  --time: 22s;
+  --radius: clamp(148px, 38vw, 182px);
+  --orbit-card-w: clamp(68px, 18vw, 84px);
+  --orbit-card-h: calc(var(--orbit-card-w) * 1.44);
+  perspective: 1050px;
+  perspective-origin: 50% 62%;
+}
+
+@media (min-width: 480px) {
+  .orbit-stage {
+    --radius: clamp(186px, 38vw, 236px);
+    --orbit-card-w: 88px;
+    --orbit-card-h: 128px;
+  }
+}
+
+@media (min-width: 640px) {
+  .orbit-stage {
+    --radius: clamp(252px, 35vw, 336px);
+    --orbit-card-w: clamp(100px, 13.2vw, 118px);
+    --orbit-card-h: calc(var(--orbit-card-w) * 1.44);
+  }
+}
+
+@media (min-width: 1024px) {
+  .orbit-stage {
+    --radius: clamp(350px, 33vw, 505px);
+    --orbit-card-w: clamp(114px, 9.2vw, 142px);
+    --orbit-card-h: calc(var(--orbit-card-w) * 1.44);
+  }
+}
+
+.orbit-world {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.orbit-center-astronaut {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transform: translateZ(0px);
+}
+
+.orbit-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(-11deg);
+}
+
+/* Cards orbit strictly from chest down to legs so face, hand & Let's Play stay completely visible */
+.orbit {
+  width: var(--orbit-card-w);
+  height: var(--orbit-card-h);
+  border-radius: 12px;
+  position: absolute;
+  left: 50%;
+  top: 71%;
+  margin-left: calc(var(--orbit-card-w) / -2);
+  margin-top: calc(var(--orbit-card-h) / -2);
+  transform-style: preserve-3d;
+  transform: rotateY(360deg) translateZ(var(--radius));
+  animation: orbit var(--time) linear infinite;
+  animation-delay: calc(var(--delay) * -1);
+  will-change: transform;
+}
+
+/* Separate transform-safe wrapper handles hover & tap enlargement */
+.orbit-card-scaler {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.orbit:hover .orbit-card-scaler,
+.orbit.orbit-card-highlighted .orbit-card-scaler {
+  transform: scale(1.2);
+}
+
+.orbit-card-face,
+.orbit-card-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.orbit:hover .orbit-card-face,
+.orbit.orbit-card-highlighted .orbit-card-face {
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 26px rgba(255, 255, 255, 0.35);
+}
+
+.orbit-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.orbit-card-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes orbit {
+  from {
+    transform: rotateY(0deg) translateZ(var(--radius));
+  }
+  to {
+    transform: rotateY(360deg) translateZ(var(--radius));
+  }
+}
+
+/* Respect accessibility reduced-motion only */
+@media (prefers-reduced-motion: reduce) {
+  .orbit {
+    animation-play-state: paused !important;
+  }
+}

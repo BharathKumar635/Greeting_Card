@@ -1,284 +1,235 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ChevronRight, Globe2, Sparkles, Users, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { GameShellLayout } from '../components/GameShellLayout';
+import { GreetingCardCarousel } from '../components/GreetingCardCarousel';
+import { HeroBanner } from '../components/HeroBanner';
+import { PlayWithFriendsModal } from '../components/PlayWithFriendsModal';
+import { TopProfileHeader } from '../components/TopProfileHeader';
 import {
-  AlertCircle,
-  ArrowRight,
-  Layers,
-  Loader2,
-  LogOut,
-  PlusCircle,
-  Sparkles,
-  User,
-  Users,
-} from 'lucide-react';
-import {
-  createRoomApi,
-  getOrCreateClientToken,
-  joinRoomApi,
-  saveRoomSession,
-} from '../services/api';
+  HERO_GREETING_CARDS,
+  ShowcaseCardItem,
+} from '../data/cardCatalog';
+import { FEATURE_ARTWORK_PATHS } from '../data/mediaAssets';
+import { getCardsApi } from '../services/api';
 import { useAuth } from '../store/authStore';
-import { useGameStore } from '../store/gameStore';
+import { CardCategoryType } from '../types/game';
+import { getSavedTableName } from '../utils/playerProfile';
+
+const CATEGORY_LABELS: Record<CardCategoryType, string> = {
+  TOLLYWOOD_HERO: 'Tollywood Hero',
+  TOLLYWOOD_HEROINE: 'Tollywood Heroine',
+  ANIMATED_CHARACTER: 'Animated Star',
+};
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
-  const { resetGameStore } = useGameStore();
+  const { user } = useAuth();
 
-  const [playerName, setPlayerName] = useState(user?.name ?? '');
-  const [showJoinForm, setShowJoinForm] = useState(false);
-  const [roomCodeInput, setRoomCodeInput] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
-  const [isJoining, setIsJoining] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
+  const [selectedCard, setSelectedCard] = useState<ShowcaseCardItem | null>(
+    null
+  );
+  const [carouselCards, setCarouselCards] =
+    useState<ShowcaseCardItem[]>(HERO_GREETING_CARDS);
 
   useEffect(() => {
-    if (user?.name && !playerName) {
-      setPlayerName(user.name);
-    }
-  }, [user?.name, playerName]);
-
-  const handleLogout = async () => {
-    setIsLoggingOut(true);
-    try {
-      await logout();
-      resetGameStore();
-      navigate('/login', { replace: true });
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  const handleCreateRoom = async () => {
-    setError(null);
-    setIsCreating(true);
-    try {
-      const clientToken = getOrCreateClientToken();
-      const result = await createRoomApi({
-        playerName: playerName.trim() || user?.name || undefined,
-        sessionToken: clientToken,
+    let isMounted = true;
+    getCardsApi()
+      .then((dbCards) => {
+        if (!isMounted || dbCards.length === 0) return;
+        setCarouselCards(
+          dbCards.map((c) => ({
+            characterId: c.characterId,
+            characterName: c.characterName,
+            subtitle: CATEGORY_LABELS[c.category],
+            category: c.category,
+            categoryLabel: CATEGORY_LABELS[c.category],
+            tagline: c.tagline,
+            imageUrl: c.imageUrl,
+          }))
+        );
+      })
+      .catch(() => {
+        // Keep initial showcase cards if request fails
       });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
-      saveRoomSession({
-        roomCode: result.roomCode,
-        playerId: result.playerId,
-        playerNumber: result.playerNumber,
-        sessionToken: result.sessionToken,
-      });
-
-      navigate(`/room/${result.roomCode}`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to create game room.'
-      );
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  const handleJoinRoom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    const normalized = roomCodeInput.trim().toUpperCase();
-    if (!normalized) {
-      setError('Please enter a room code to join.');
-      return;
-    }
-
-    if (!/^[A-Z0-9]{6}$/.test(normalized)) {
-      setError(
-        'Invalid room code. Please enter a valid 6-character alphanumeric code.'
-      );
-      return;
-    }
-
-    setIsJoining(true);
-    try {
-      const clientToken = getOrCreateClientToken();
-      const result = await joinRoomApi({
-        roomCode: normalized,
-        playerName: playerName.trim() || user?.name || undefined,
-        sessionToken: clientToken,
-      });
-
-      saveRoomSession({
-        roomCode: result.roomCode,
-        playerId: result.playerId,
-        playerNumber: result.playerNumber,
-        sessionToken: result.sessionToken,
-      });
-
-      navigate(`/room/${result.roomCode}`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to join game room.'
-      );
-    } finally {
-      setIsJoining(false);
-    }
-  };
+  const savedTableName = getSavedTableName(user?.id) ?? undefined;
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950 via-slate-950 to-slate-950 px-4 py-10">
-      <div className="pointer-events-none absolute -top-28 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl" />
+    <GameShellLayout fullWidth>
+      {/* Independent Upper HUD Controls */}
+      {user && <TopProfileHeader user={user} displayName={savedTableName} />}
 
-      {/* Authenticated User Profile Header */}
-      {user && (
-        <div className="relative mb-5 flex w-full max-w-lg flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-900/85 px-4 py-3 shadow-lg backdrop-blur">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/20 text-amber-200">
-              <User className="h-5 w-5" />
-            </div>
-            <div>
-              <span className="text-sm font-extrabold text-white">
-                {user.name}
-              </span>
-              <p className="text-xs text-slate-400">{user.email}</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={isLoggingOut}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-60"
-          >
-            {isLoggingOut ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <LogOut className="h-3.5 w-3.5" />
-            )}
-            Logout
-          </button>
-        </div>
-      )}
-
-      <div className="relative w-full max-w-lg rounded-3xl border border-slate-800/90 bg-slate-900/85 p-6 shadow-2xl backdrop-blur sm:p-8">
-        {/* Title & Badge */}
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-500/20 to-indigo-500/20 text-amber-300 shadow-lg shadow-amber-500/10">
-            <Layers className="h-8 w-8" />
-          </div>
-
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-xs font-semibold text-indigo-200">
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-            Two-Player Real-Time Card Battle
-          </div>
-
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-white sm:text-4xl">
-            GREETING CARD GAME
+      {/* Main Dark Space Lobby */}
+      <main className="relative flex flex-1 flex-col justify-start pt-1">
+        {/* Cinematic HERO GREETING CARDS Heading Above the Astronaut */}
+        <div className="relative z-20 mx-auto mb-1 flex w-[90%] max-w-2xl flex-col items-center text-center select-none sm:mb-2">
+          <h1 className="flex flex-col items-center leading-none">
+            <span className="lobby-title-electric text-[34px] font-black tracking-[0.12em] uppercase sm:text-[48px] lg:text-[56px]">
+              HERO
+            </span>
+            <span className="lobby-subtitle-chrome -mt-0.5 text-[15px] font-extrabold tracking-[0.26em] uppercase sm:text-[20px] lg:text-[23px]">
+              GREETING CARDS
+            </span>
           </h1>
-          <p className="mt-2 text-sm text-slate-300">
-            Draw Tollywood Heroes, Heroines &amp; Animated Stars from your
-            50-card pack. Match your opponent&apos;s character on the table to
-            win the round!
-          </p>
-        </div>
 
-        {/* Display Name */}
-        <div className="mt-6">
-          <label
-            htmlFor="playerName"
-            className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
-          >
-            Table Display Name
-          </label>
-          <input
-            id="playerName"
-            type="text"
-            maxLength={24}
-            value={playerName}
-            onChange={(e) => setPlayerName(e.target.value)}
-            placeholder={user?.name || 'Defaults to Player 1 / Player 2'}
-            className="mt-1.5 w-full rounded-xl border border-slate-700 bg-slate-950/80 px-4 py-2.5 text-sm text-white placeholder-slate-500 transition focus:border-amber-400 focus:outline-none"
+          <div
+            aria-hidden="true"
+            className="mt-2 h-px w-44 bg-gradient-to-r from-transparent via-white/70 to-transparent shadow-[0_0_12px_rgba(255,255,255,0.45)] sm:w-64"
           />
         </div>
 
-        {/* Error Display */}
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-            <span>{error}</span>
-          </div>
-        )}
+        {/* Dominant 90%-Width 3D Orbit Carousel Around Astronaut & Lunar Surface */}
+        <GreetingCardCarousel
+          cards={carouselCards}
+          centerContent={<HeroBanner />}
+          onSelectCard={(card) => setSelectedCard(card)}
+        />
 
-        {/* Main Actions */}
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={handleCreateRoom}
-            disabled={isCreating || isJoining}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+        {/* Two Main Feature Panels Centered Exactly in the Middle Between TFI Banisa & Lower Navbar */}
+        <div className="relative z-20 flex flex-1 items-center justify-center py-4">
+          <section
+            aria-label="Lobby Game Modes"
+            className="mx-auto grid w-[90%] max-w-3xl grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4"
           >
-            {isCreating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <PlusCircle className="h-4 w-4" />
-            )}
-            Create Room
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowJoinForm((prev) => !prev);
-              setError(null);
-            }}
-            disabled={isCreating || isJoining}
-            className="flex items-center justify-center gap-2 rounded-2xl border border-indigo-400/50 bg-indigo-600/20 px-5 py-3.5 text-sm font-bold text-indigo-100 transition hover:bg-indigo-600/35 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Users className="h-4 w-4" />
-            Join Room
-          </button>
-        </div>
-
-        {/* Join Room Form */}
-        {showJoinForm && (
-          <form
-            onSubmit={handleJoinRoom}
-            className="mt-5 rounded-2xl border border-slate-800 bg-slate-950/70 p-4"
-          >
-            <label
-              htmlFor="roomCode"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+            {/* 1. Play with Friends */}
+            <button
+              type="button"
+              onClick={() => setIsFriendsModalOpen(true)}
+              className="group relative flex min-h-[118px] flex-col justify-between overflow-hidden rounded-2xl border border-white/20 bg-gradient-to-br from-zinc-900/90 via-black/92 to-zinc-950/95 p-3 text-left shadow-[0_14px_34px_rgba(0,0,0,0.88)] backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-white/50 hover:shadow-[0_16px_38px_rgba(255,255,255,0.12)] active:scale-[0.98] sm:min-h-[138px] sm:p-4"
             >
-              Enter 6-Character Room Code
-            </label>
-            <div className="mt-2 flex gap-2">
-              <input
-                id="roomCode"
-                type="text"
-                maxLength={6}
-                value={roomCodeInput}
-                onChange={(e) =>
-                  setRoomCodeInput(e.target.value.toUpperCase())
-                }
-                placeholder="e.g. AB1234"
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 font-mono text-base font-bold uppercase tracking-[0.2em] text-amber-300 placeholder-slate-600 focus:border-amber-400 focus:outline-none"
+              <img
+                src={FEATURE_ARTWORK_PATHS.playFriends}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35 grayscale transition-transform duration-500 group-hover:scale-105"
               />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/75 to-transparent"
+              />
+
+              <div className="relative z-10 flex w-full items-center justify-end gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-md transition group-hover:scale-110 sm:h-8 sm:w-8">
+                  <ChevronRight className="h-4 w-4 stroke-[2.75]" />
+                </span>
+              </div>
+
+              <div className="relative z-10 mt-3 w-full">
+                <h2 className="text-[13px] leading-tight font-black text-white sm:text-base">
+                  Play with Friends
+                </h2>
+                <p className="mt-0.5 text-[11px] font-medium text-zinc-400">
+                  Create or Join Room
+                </p>
+              </div>
+            </button>
+
+            {/* 2. Online Battle */}
+            <button
+              type="button"
+              onClick={() => navigate('/online-battle')}
+              className="group relative flex min-h-[118px] flex-col justify-between overflow-hidden rounded-2xl border border-white/20 bg-gradient-to-br from-zinc-950/95 via-black/92 to-zinc-900/90 p-3 text-left shadow-[0_14px_34px_rgba(0,0,0,0.88)] backdrop-blur-md transition duration-300 hover:-translate-y-0.5 hover:border-white/50 hover:shadow-[0_16px_38px_rgba(255,255,255,0.12)] active:scale-[0.98] sm:min-h-[138px] sm:p-4"
+            >
+              <img
+                src={FEATURE_ARTWORK_PATHS.onlineBattle}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35 grayscale transition-transform duration-500 group-hover:scale-105"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/75 to-transparent"
+              />
+
+              <div className="relative z-10 flex w-full items-center justify-end gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/25 bg-zinc-900 text-white shadow-md transition group-hover:scale-110 group-hover:bg-white group-hover:text-black sm:h-8 sm:w-8">
+                  <Globe2 className="h-4 w-4" />
+                </span>
+              </div>
+
+              <div className="relative z-10 mt-3 w-full">
+                <h2 className="text-[13px] leading-tight font-black text-white sm:text-base">
+                  Online Battle
+                </h2>
+                <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  <span>Global Matchmaking</span>
+                </p>
+              </div>
+            </button>
+          </section>
+        </div>
+      </main>
+
+      {/* Play with Friends Modal (Create Room & Join Room) */}
+      <PlayWithFriendsModal
+        isOpen={isFriendsModalOpen}
+        onClose={() => setIsFriendsModalOpen(false)}
+      />
+
+      {/* Focused Card Preview Modal */}
+      {selectedCard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={selectedCard.characterName}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 px-4 backdrop-blur-md"
+          onClick={() => setSelectedCard(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-match-pop relative w-full max-w-xs overflow-hidden rounded-3xl border border-white/25 bg-zinc-950 p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedCard(null)}
+              aria-label="Close card preview"
+              className="absolute top-3 right-3 z-10 rounded-full border border-white/25 bg-black/85 p-1.5 text-white hover:bg-white hover:text-black"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="overflow-hidden rounded-2xl border border-white/15 bg-black">
+              <img
+                src={selectedCard.imageUrl}
+                alt={selectedCard.characterName}
+                className="h-52 w-full object-cover"
+              />
+            </div>
+
+            <div className="mt-3 text-center">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-zinc-200 uppercase">
+                <Sparkles className="h-3 w-3" />
+                {selectedCard.categoryLabel}
+              </span>
+              <h3 className="mt-2 text-xl font-black text-white">
+                {selectedCard.characterName}
+              </h3>
+              <p className="mt-1 text-xs font-medium text-zinc-400">
+                &ldquo;{selectedCard.tagline}&rdquo;
+              </p>
+
               <button
-                type="submit"
-                disabled={isJoining}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+                type="button"
+                onClick={() => {
+                  setSelectedCard(null);
+                  setIsFriendsModalOpen(true);
+                }}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-black text-black shadow-lg transition hover:bg-zinc-200"
               >
-                {isJoining ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    Join
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
+                <Users className="h-4 w-4" />
+                Play with Friends
               </button>
             </div>
-          </form>
-        )}
-      </div>
-    </div>
+          </div>
+        </div>
+      )}
+    </GameShellLayout>
   );
 }
