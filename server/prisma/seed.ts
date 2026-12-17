@@ -1,7 +1,6 @@
 import 'dotenv/config';
-import { CardCategory, PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { CardCategory } from '@prisma/client';
+import { prisma } from '../src/prisma/client';
 
 interface CharacterSeed {
   characterId: string;
@@ -16,7 +15,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'prabhas',
     characterName: 'Prabhas',
     category: CardCategory.TOLLYWOOD_HERO,
-    imageUrl: '/cards/prabhas.svg',
+    imageUrl: '/cards/prabhas.jpeg',
     taglines: [
       'Rebel Star Warm Wishes!',
       'Darling Festive Greeting!',
@@ -29,7 +28,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'mahesh_babu',
     characterName: 'Mahesh Babu',
     category: CardCategory.TOLLYWOOD_HERO,
-    imageUrl: '/cards/mahesh_babu.svg',
+    imageUrl: '/cards/bob.jpeg',
     taglines: [
       'Superstar Golden Wishes!',
       'Prince Classic Greeting!',
@@ -42,7 +41,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'allu_arjun',
     characterName: 'Allu Arjun',
     category: CardCategory.TOLLYWOOD_HERO,
-    imageUrl: '/cards/allu_arjun.svg',
+    imageUrl: '/cards/bhaai.jpeg',
     taglines: [
       'Icon Star Stylish Wishes!',
       'Pushpa Fire Greeting!',
@@ -55,7 +54,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'jr_ntr',
     characterName: 'Jr. NTR',
     category: CardCategory.TOLLYWOOD_HERO,
-    imageUrl: '/cards/jr_ntr.svg',
+    imageUrl: '/cards/ntr.jpeg',
     taglines: [
       'Young Tiger Roaring Wishes!',
       'RRR Thunder Greeting!',
@@ -65,10 +64,114 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     ],
   },
   {
+    characterId: 'ram_charan',
+    characterName: 'Ram Charan',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/rc.jpeg',
+    taglines: [
+      'Global Star Warm Wishes!',
+      'Mega Power Festive Greeting!',
+      'RRR Fire & Pride Card!',
+      'Rangasthalam Celebration!',
+      'Magadheera Royal Salute!',
+    ],
+  },
+  {
+    characterId: 'chiranjeevi',
+    characterName: 'Chiranjeevi',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/chiru.jpg',
+    taglines: [
+      'Megastar Royal Wishes!',
+      'Boss Is Back Celebration!',
+      'Indra Mass Greeting!',
+      'Waltair Veerayya Joy!',
+      'Evergreen Legend Note!',
+    ],
+  },
+  {
+    characterId: 'balakrishna',
+    characterName: 'Balakrishna',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/nbk.webp',
+    taglines: [
+      'Nata Simham Roaring Wishes!',
+      'Akhanda Thunder Greeting!',
+      'Legend Mass Celebration!',
+      'Jai Balayya Festive Card!',
+      'Veera Simha Salute!',
+    ],
+  },
+  {
+    characterId: 'nagarjuna',
+    characterName: 'Nagarjuna',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/nagarjuna.avif',
+    taglines: [
+      'King Stylish Wishes!',
+      'Manmadhudu Warm Greeting!',
+      'Annamayya Grace Card!',
+      'Bangarraju Festive Note!',
+      'Evergreen Charm Salute!',
+    ],
+  },
+  {
+    characterId: 'vijay_deverakonda',
+    characterName: 'Vijay Deverakonda',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/vijay%20dev.jpg',
+    taglines: [
+      'Rowdy Star Warm Wishes!',
+      'Geetha Govindam Greeting!',
+      'Dear Comrade Note!',
+      'Kushi Joyful Celebration!',
+      'Youth Icon Card!',
+    ],
+  },
+  {
+    characterId: 'rajinikanth',
+    characterName: 'Rajinikanth',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/rajini.jpg',
+    taglines: [
+      'Superstar Style Wishes!',
+      'Jailer Blockbuster Greeting!',
+      'Baasha Royal Salute!',
+      'Enthiran Spark Celebration!',
+      'Timeless Swag Card!',
+    ],
+  },
+  {
+    characterId: 'thalapathy_vijay',
+    characterName: 'Thalapathy Vijay',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/vijaythala.jpg',
+    taglines: [
+      'Thalapathy Golden Wishes!',
+      'Leo Power Greeting!',
+      'Master Celebration Card!',
+      'Mersal Festive Wishes!',
+      'Mass Leader Note!',
+    ],
+  },
+  {
+    characterId: 'raghava',
+    characterName: 'Raghava Lawrence',
+    category: CardCategory.TOLLYWOOD_HERO,
+    imageUrl: '/cards/ragava.webp',
+    taglines: [
+      'Mass Dance Warm Wishes!',
+      'Kanchana Energy Greeting!',
+      'Muni Power Celebration!',
+      'Jigarthanda DoubleX Card!',
+      'Rhythm & Joy Wishes!',
+    ],
+  },
+  {
     characterId: 'samantha',
     characterName: 'Samantha',
     category: CardCategory.TOLLYWOOD_HEROINE,
-    imageUrl: '/cards/samantha.svg',
+    imageUrl: '/assets/cards/samantha.svg',
     taglines: [
       'Queen of Hearts Wishes!',
       'Eega Sparkle Greeting!',
@@ -81,7 +184,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'rashmika',
     characterName: 'Rashmika Mandanna',
     category: CardCategory.TOLLYWOOD_HEROINE,
-    imageUrl: '/cards/rashmika.svg',
+    imageUrl: '/assets/cards/rashmika.svg',
     taglines: [
       'Srivalli Sweetest Wishes!',
       'Geetha Govindam Smiles!',
@@ -94,7 +197,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'sai_pallavi',
     characterName: 'Sai Pallavi',
     category: CardCategory.TOLLYWOOD_HEROINE,
-    imageUrl: '/cards/sai_pallavi.svg',
+    imageUrl: '/assets/cards/sai_pallavi.svg',
     taglines: [
       'Fidaa Heartfelt Wishes!',
       'Rowdy Baby Joy Card!',
@@ -107,7 +210,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'chhota_bheem',
     characterName: 'Chhota Bheem',
     category: CardCategory.ANIMATED_CHARACTER,
-    imageUrl: '/cards/chhota_bheem.svg',
+    imageUrl: '/assets/cards/chhota_bheem.svg',
     taglines: [
       'Dholakpur Laddoo Wishes!',
       'Super Strength Greeting!',
@@ -120,7 +223,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'doraemon',
     characterName: 'Doraemon',
     category: CardCategory.ANIMATED_CHARACTER,
-    imageUrl: '/cards/doraemon.svg',
+    imageUrl: '/assets/cards/doraemon.svg',
     taglines: [
       '4D Pocket Surprise!',
       'Anywhere Door Wishes!',
@@ -133,7 +236,7 @@ export const CHARACTER_CATALOG: CharacterSeed[] = [
     characterId: 'shinchan',
     characterName: 'Shinchan',
     category: CardCategory.ANIMATED_CHARACTER,
-    imageUrl: '/cards/shinchan.svg',
+    imageUrl: '/assets/cards/shinchan.svg',
     taglines: [
       'Kasukabe Mischief Wishes!',
       'Chocobi Party Greeting!',

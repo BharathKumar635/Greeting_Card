@@ -4,6 +4,7 @@ import { GAME_RULES } from '../game/rules';
 import { AuthoritativeGameState } from '../game/types';
 import { prisma } from '../prisma/client';
 import {
+  ForbiddenError,
   NotFoundError,
   RoomFullError,
   RoomUnavailableError,
@@ -18,6 +19,7 @@ import {
   buildAuthoritativeGameState,
   initializeMatchCardsTx,
 } from './gameService';
+import { closeVoiceRoom, removeVoiceParticipant } from './voiceService';
 
 export interface RoomActionResult {
   roomCode: string;
@@ -312,4 +314,146 @@ export async function markPlayerDisconnectedBySocket(socketId: string): Promise<
     playerName: player.playerName,
     gameState,
   };
+}
+
+export interface LeaveRoomResult {
+  roomCode: string;
+  roomId: string;
+  playerId: string;
+  playerNumber: 1 | 2;
+  playerName: string;
+  roomClosed: boolean;
+  gameState: AuthoritativeGameState;
+}
+
+export async function leaveOrCloseRoom(params: {
+  roomCode: string;
+  userId?: string | null;
+  sessionToken?: string;
+  closeRoom?: boolean;
+}): Promise<LeaveRoomResult> {
+  if (!params.roomCode || !isValidRoomCodeFormat(params.roomCode)) {
+    throw new ValidationError(
+      'Invalid room code format.',
+      'INVALID_ROOM_CODE'
+    );
+  }
+
+  const normalizedCode = normalizeRoomCode(params.roomCode);
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const room = await tx.gameRoom.findUnique({
+      where: { roomCode: normalizedCode },
+      select: { id: true },
+    });
+
+    if (!room) {
+      throw new NotFoundError('Room does not exist.', 'ROOM_NOT_FOUND');
+    }
+
+    await tx.$executeRaw`SELECT id FROM "GameRoom" WHERE id = ${room.id} FOR UPDATE`;
+
+    const freshRoom = await tx.gameRoom.findUnique({
+      where: { id: room.id },
+      include: {
+        players: { orderBy: { playerNumber: 'asc' } },
+        match: true,
+      },
+    });
+
+    if (!freshRoom) {
+      throw new NotFoundError('Room does not exist.', 'ROOM_NOT_FOUND');
+    }
+
+    const trimmedSession = params.sessionToken?.trim();
+    const actingPlayer = trimmedSession
+      ? freshRoom.players.find((p) => p.sessionToken === trimmedSession)
+      : freshRoom.players.find((p) => params.userId && p.userId === params.userId);
+
+    if (!actingPlayer) {
+      throw new ForbiddenError(
+        'You are not a member of this game room.',
+        'NOT_ROOM_MEMBER'
+      );
+    }
+
+    if (
+      actingPlayer.userId &&
+      params.userId &&
+      actingPlayer.userId !== params.userId
+    ) {
+      throw new ForbiddenError(
+        'You are not authorized for this player seat.',
+        'NOT_ROOM_MEMBER'
+      );
+    }
+
+    if (params.closeRoom && actingPlayer.playerNumber !== 1) {
+      throw new ForbiddenError(
+        'Only the room host can close the room for all players.',
+        'HOST_ONLY'
+      );
+    }
+
+    await tx.gamePlayer.update({
+      where: { id: actingPlayer.id },
+      data: {
+        connected: false,
+        socketId: null,
+        lastSeenAt: new Date(),
+      },
+    });
+
+    const shouldCloseRoom =
+      freshRoom.status !== RoomStatus.ABANDONED &&
+      freshRoom.status !== RoomStatus.COMPLETED &&
+      Boolean(
+        params.closeRoom ||
+          (actingPlayer.playerNumber === 1 &&
+            freshRoom.status === RoomStatus.WAITING)
+      );
+
+    if (shouldCloseRoom) {
+      await tx.gameRoom.update({
+        where: { id: freshRoom.id },
+        data: { status: RoomStatus.ABANDONED },
+      });
+
+      if (freshRoom.match) {
+        await tx.gameMatch.update({
+          where: { id: freshRoom.match.id },
+          data: {
+            lastActionMessage: `${actingPlayer.playerName} closed the room.`,
+          },
+        });
+      }
+    }
+
+    const gameState = await buildAuthoritativeGameState(freshRoom.id, tx);
+
+    return {
+      roomCode: freshRoom.roomCode,
+      roomId: freshRoom.id,
+      playerId: actingPlayer.id,
+      playerNumber: actingPlayer.playerNumber as 1 | 2,
+      playerName: actingPlayer.playerName,
+      roomClosed:
+        shouldCloseRoom ||
+        freshRoom.status === RoomStatus.ABANDONED ||
+        freshRoom.status === RoomStatus.COMPLETED,
+      gameState,
+    };
+  });
+
+  if (txResult.roomClosed) {
+    await closeVoiceRoom(txResult.roomCode, txResult.roomId);
+  } else {
+    await removeVoiceParticipant(
+      txResult.roomCode,
+      txResult.roomId,
+      txResult.playerId
+    );
+  }
+
+  return txResult;
 }

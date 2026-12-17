@@ -1,15 +1,27 @@
 import { useState } from 'react';
-import { Check, Copy, Loader2, Users, Wifi, WifiOff } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Loader2,
+  Mic,
+  MicOff,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { AuthoritativeGameState } from '../types/game';
+import { PlayerVoiceState } from '../types/voice';
 
 interface WaitingRoomProps {
   gameState: AuthoritativeGameState;
   currentPlayerNumber?: 1 | 2;
+  playerVoiceMap?: Record<string, PlayerVoiceState>;
 }
 
 export function WaitingRoom({
   gameState,
   currentPlayerNumber,
+  playerVoiceMap = {},
 }: WaitingRoomProps) {
   const [copied, setCopied] = useState(false);
 
@@ -25,6 +37,7 @@ export function WaitingRoom({
 
   const player1 = gameState.players.find((p) => p.playerNumber === 1);
   const player2 = gameState.players.find((p) => p.playerNumber === 2);
+  const p1Voice = player1 ? playerVoiceMap[player1.id] : undefined;
 
   return (
     <div className="mx-auto max-w-xl rounded-3xl border border-slate-800 bg-slate-900/90 p-6 text-center shadow-2xl sm:p-8">
@@ -88,15 +101,33 @@ export function WaitingRoom({
             </p>
             <p className="text-xs text-slate-400">Room Host</p>
           </div>
-          {player1?.connected ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
-              <Wifi className="h-4 w-4" /> Connected
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400">
-              <WifiOff className="h-4 w-4" /> Connecting...
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {p1Voice?.micEnabled ? (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                  p1Voice.isSpeaking ? 'text-emerald-300' : 'text-emerald-400'
+                }`}
+              >
+                <Mic
+                  className={`h-3.5 w-3.5 ${p1Voice.isSpeaking ? 'animate-pulse' : ''}`}
+                />
+                {p1Voice.isSpeaking ? 'Speaking' : 'Mic On'}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                <MicOff className="h-3.5 w-3.5" />
+              </span>
+            )}
+            {player1?.connected ? (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
+                <Wifi className="h-4 w-4" /> Connected
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400">
+                <WifiOff className="h-4 w-4" /> Connecting...
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-700 bg-slate-950/30 px-4 py-3">

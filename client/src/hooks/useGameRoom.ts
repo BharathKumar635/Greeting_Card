@@ -3,6 +3,7 @@ import {
   getOrCreateClientToken,
   getRoomApi,
   joinRoomApi,
+  leaveRoomApi,
   loadRoomSession,
   saveRoomSession,
 } from '../services/api';
@@ -196,6 +197,26 @@ export function useGameRoom(roomCodeParam: string) {
           }, 2500);
         };
 
+        const handlePlayerLeft = (payload: {
+          playerName: string;
+          gameState: AuthoritativeGameState;
+        }) => {
+          if (!isMounted) return;
+          setGameState(payload.gameState);
+          setConnectionNotice(`${payload.playerName} left the room.`);
+        };
+
+        const handleRoomClosed = (payload: {
+          closedByName: string;
+          gameState: AuthoritativeGameState;
+        }) => {
+          if (!isMounted) return;
+          setGameState(payload.gameState);
+          setConnectionNotice(
+            `${payload.closedByName} closed the room. Voice chat disconnected.`
+          );
+        };
+
         const handleRoomError = (err: { code: string; message: string }) => {
           if (!isMounted) return;
           setErrorMessage(err.message);
@@ -222,6 +243,8 @@ export function useGameRoom(roomCodeParam: string) {
         socket.on('player_disconnected', handlePlayerDisconnected);
         socket.on('player_reconnected', handlePlayerReconnected);
         socket.on('player_joined', handlePlayerJoined);
+        socket.on('player_left', handlePlayerLeft);
+        socket.on('room_closed', handleRoomClosed);
         socket.on('room_error', handleRoomError);
 
         if (socket.connected) {
@@ -241,6 +264,8 @@ export function useGameRoom(roomCodeParam: string) {
           socket.off('player_disconnected', handlePlayerDisconnected);
           socket.off('player_reconnected', handlePlayerReconnected);
           socket.off('player_joined', handlePlayerJoined);
+          socket.off('player_left', handlePlayerLeft);
+          socket.off('room_closed', handleRoomClosed);
           socket.off('room_error', handleRoomError);
         };
       } catch (err) {
@@ -334,6 +359,53 @@ export function useGameRoom(roomCodeParam: string) {
     );
   }, [isCollecting, session, setErrorMessage]);
 
+  const leaveRoom = useCallback(
+    async (options?: { closeRoom?: boolean }) => {
+      const code = session?.roomCode || normalizedCode;
+      if (!code) return;
+      const socket = getSocket();
+      const closeRoom = Boolean(options?.closeRoom);
+
+      if (socket.connected) {
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const timer = window.setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          }, 1200);
+          socket.emit(
+            'leave_room',
+            {
+              roomCode: code,
+              sessionToken: session?.sessionToken,
+              closeRoom,
+            },
+            () => {
+              if (!settled) {
+                settled = true;
+                window.clearTimeout(timer);
+                resolve();
+              }
+            }
+          );
+        });
+      } else {
+        try {
+          await leaveRoomApi({
+            roomCode: code,
+            sessionToken: session?.sessionToken,
+            closeRoom,
+          });
+        } catch {
+          // Safe fallback if room already closed
+        }
+      }
+    },
+    [normalizedCode, session]
+  );
+
   return {
     gameState,
     session,
@@ -347,5 +419,6 @@ export function useGameRoom(roomCodeParam: string) {
     socketConnected,
     drawCard,
     collectMatch,
+    leaveRoom,
   };
 }

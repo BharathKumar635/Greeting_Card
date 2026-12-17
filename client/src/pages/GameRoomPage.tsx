@@ -19,8 +19,10 @@ import { MatchFoundModal } from '../components/MatchFoundModal';
 import { MatchNotification } from '../components/MatchNotification';
 import { PlayerZone } from '../components/PlayerZone';
 import { SharedCardStack } from '../components/SharedCardStack';
+import { VoiceChatBar } from '../components/VoiceChatBar';
 import { WaitingRoom } from '../components/WaitingRoom';
 import { useGameRoom } from '../hooks/useGameRoom';
+import { useVoiceChat } from '../hooks/useVoiceChat';
 import { disconnectSocket } from '../services/socket';
 import { useGameStore } from '../store/gameStore';
 
@@ -40,9 +42,20 @@ export function GameRoomPage() {
     socketConnected,
     drawCard,
     collectMatch,
+    leaveRoom,
   } = useGameRoom(roomCode);
 
+  const voice = useVoiceChat({
+    roomCode: gameState?.roomCode || roomCode,
+    sessionToken: session?.sessionToken,
+    roomStatus: gameState?.roomStatus,
+    players: gameState?.players ?? [],
+    myPlayerId: session?.playerId,
+    enabled: Boolean(gameState && session?.playerId),
+  });
+
   const [copied, setCopied] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   const handleCopyCode = async () => {
     if (!gameState) return;
@@ -55,10 +68,17 @@ export function GameRoomPage() {
     }
   };
 
-  const handleQuitGame = () => {
-    disconnectSocket();
-    resetGameStore();
-    navigate('/');
+  const handleExitRoom = async (closeRoom: boolean) => {
+    if (isLeaving) return;
+    setIsLeaving(true);
+    try {
+      await voice.disconnectVoice('disconnected');
+      await leaveRoom({ closeRoom });
+    } finally {
+      disconnectSocket();
+      resetGameStore();
+      navigate('/');
+    }
   };
 
   if (isLoading && !gameState) {
@@ -224,12 +244,66 @@ export function GameRoomPage() {
 
         {collectionNotice && <MatchNotification match={collectionNotice} />}
 
-        {isWaitingForOpponent ? (
-          <div className="my-auto py-6">
+        {/* Real-Time LiveKit Voice Chat Bar */}
+        {gameState.roomStatus !== 'ABANDONED' && (
+          <VoiceChatBar
+            connectionStatus={voice.connectionStatus}
+            voiceError={voice.voiceError}
+            micError={voice.micError}
+            micEnabled={voice.micEnabled}
+            isTogglingMic={voice.isTogglingMic}
+            speakerEnabled={voice.speakerEnabled}
+            canPlaybackAudio={voice.canPlaybackAudio}
+            audioInputDevices={voice.audioInputDevices}
+            selectedMicDeviceId={voice.selectedMicDeviceId}
+            players={gameState.players}
+            myPlayerId={session?.playerId}
+            playerVoiceMap={voice.playerVoiceMap}
+            onToggleMicrophone={voice.toggleMicrophone}
+            onToggleSpeaker={voice.toggleSpeaker}
+            onEnableAudioPlayback={voice.enableAudioPlayback}
+            onSelectMicrophone={voice.selectMicrophone}
+            onRetryConnection={voice.retryConnection}
+          />
+        )}
+
+        {gameState.roomStatus === 'ABANDONED' ? (
+          <div className="my-auto mx-auto w-full max-w-md rounded-3xl border border-amber-500/35 bg-slate-900/90 p-6 text-center shadow-2xl">
+            <AlertCircle className="mx-auto h-10 w-10 text-amber-400" />
+            <h2 className="mt-3 text-xl font-bold text-white">Room Closed</h2>
+            <p className="mt-2 text-sm text-slate-300">
+              {gameState.lastActionMessage ||
+                'This game room has been closed and voice chat was disconnected.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                disconnectSocket();
+                resetGameStore();
+                navigate('/');
+              }}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-110"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Home
+            </button>
+          </div>
+        ) : isWaitingForOpponent ? (
+          <div className="my-auto flex flex-col items-center gap-4 py-6">
             <WaitingRoom
               gameState={gameState}
               currentPlayerNumber={session?.playerNumber}
+              playerVoiceMap={voice.playerVoiceMap}
             />
+            <button
+              type="button"
+              disabled={isLeaving}
+              onClick={() => void handleExitRoom(session?.playerNumber === 1)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/25 disabled:opacity-60"
+            >
+              <LogOut className="h-4 w-4" />
+              {session?.playerNumber === 1 ? 'Close Room' : 'Leave Lobby'}
+            </button>
           </div>
         ) : (
           <>
@@ -244,6 +318,7 @@ export function GameRoomPage() {
                 isGameActive={isGameActive}
                 isPendingCollection={isPendingCollection}
                 isWinner={gameState.winnerId === opponentPlayer.id}
+                voiceState={voice.playerVoiceMap[opponentPlayer.id]}
               />
             )}
 
@@ -335,11 +410,12 @@ export function GameRoomPage() {
                 isGameActive={isGameActive}
                 isPendingCollection={isPendingCollection}
                 isWinner={gameState.winnerId === myPlayer.id}
+                voiceState={voice.playerVoiceMap[myPlayer.id]}
               />
             )}
 
-            {/* 6. QUIT BUTTON NEAR CURRENT PLAYER'S INFORMATION AT THE BOTTOM */}
-            <div className="flex items-center justify-between gap-3 pb-1">
+            {/* 6. QUIT / CLOSE ROOM BUTTONS NEAR CURRENT PLAYER'S INFORMATION */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
               {isGameCompleted ? (
                 <Link
                   to="/"
@@ -353,14 +429,27 @@ export function GameRoomPage() {
                 </span>
               )}
 
-              <button
-                type="button"
-                onClick={handleQuitGame}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/25"
-              >
-                <LogOut className="h-4 w-4" />
-                QUIT
-              </button>
+              <div className="flex items-center gap-2">
+                {session?.playerNumber === 1 && !isGameCompleted && (
+                  <button
+                    type="button"
+                    disabled={isLeaving}
+                    onClick={() => void handleExitRoom(true)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase transition hover:bg-amber-500/25 disabled:opacity-60"
+                  >
+                    Close Room
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isLeaving}
+                  onClick={() => void handleExitRoom(false)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/25 disabled:opacity-60"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {isLeaving ? 'Leaving...' : 'QUIT'}
+                </button>
+              </div>
             </div>
           </>
         )}

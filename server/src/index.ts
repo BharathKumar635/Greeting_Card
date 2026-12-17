@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { createServer } from 'http';
+import { seedCards } from '../prisma/seed';
 import { createApp, resolveConfiguredOrigins } from './app';
 import { prisma } from './prisma/client';
 import { createSocketServer } from './socket/socketServer';
@@ -10,6 +11,7 @@ const CLIENT_URL = resolveConfiguredOrigins();
 
 async function bootstrap() {
   await prisma.$connect();
+  await seedCards();
 
   const app = createApp(CLIENT_URL);
   const httpServer = createServer(app);

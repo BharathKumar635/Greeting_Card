@@ -4,7 +4,9 @@ import express from 'express';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { prisma } from './prisma/client';
 import { authRouter } from './routes/authRoutes';
+import { cardRouter } from './routes/cardRoutes';
 import { roomRouter } from './routes/roomRoutes';
+import { voiceRouter } from './routes/voiceRoutes';
 
 export function resolveConfiguredOrigins(explicitOrigin?: string): string {
   if (explicitOrigin) {
@@ -64,7 +66,9 @@ export function createApp(clientOrigin = resolveConfiguredOrigins()) {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/cards', cardRouter);
   app.use('/api/rooms', roomRouter);
+  app.use('/api/voice', voiceRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

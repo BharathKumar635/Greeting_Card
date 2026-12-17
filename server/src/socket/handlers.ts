@@ -5,6 +5,7 @@ import { executeCollectMatch, executeDrawCard } from '../services/gameService';
 import {
   createRoom,
   joinOrReconnectRoom,
+  leaveOrCloseRoom,
   markPlayerDisconnectedBySocket,
 } from '../services/roomService';
 import { RoomJoinedAck } from '../types/socket';
@@ -23,6 +24,12 @@ const joinRoomSocketSchema = z.object({
 const playerActionSocketSchema = z.object({
   roomCode: z.string().trim().min(1, 'Room code is required.'),
   sessionToken: z.string().trim().min(1, 'Session token is required.'),
+});
+
+const leaveRoomSocketSchema = z.object({
+  roomCode: z.string().trim().min(1, 'Room code is required.'),
+  sessionToken: z.string().trim().min(1).optional(),
+  closeRoom: z.boolean().optional(),
 });
 
 function emitSocketError(
@@ -234,6 +241,61 @@ export function registerSocketHandlers(io: Server, socket: Socket): void {
 
         if (typeof ack === 'function') {
           ack({ ok: true });
+        }
+      } catch (err) {
+        const formatted = formatErrorResponse(err);
+        const payload = {
+          code: formatted.code,
+          message: formatted.message,
+        };
+        socket.emit('room_error', payload);
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: payload });
+        }
+      }
+    }
+  );
+
+  socket.on(
+    'leave_room',
+    async (
+      rawPayload: unknown,
+      ack?: (res: { ok: boolean; roomClosed?: boolean; error?: { code: string; message: string } }) => void
+    ) => {
+      try {
+        const parsed = leaveRoomSocketSchema.parse(rawPayload ?? {});
+        const result = await leaveOrCloseRoom({
+          roomCode: parsed.roomCode,
+          userId: socket.data.user?.id,
+          sessionToken: parsed.sessionToken,
+          closeRoom: parsed.closeRoom,
+        });
+
+        await socket.leave(result.roomCode);
+
+        if (result.roomClosed) {
+          io.to(result.roomCode).emit('room_closed', {
+            roomCode: result.roomCode,
+            closedByPlayerId: result.playerId,
+            closedByPlayerNumber: result.playerNumber,
+            closedByName: result.playerName,
+            gameState: result.gameState,
+          });
+        } else {
+          io.to(result.roomCode).emit('player_left', {
+            roomCode: result.roomCode,
+            playerId: result.playerId,
+            playerNumber: result.playerNumber,
+            playerName: result.playerName,
+            connected: false,
+            gameState: result.gameState,
+          });
+        }
+
+        io.to(result.roomCode).emit('game_state_updated', result.gameState);
+
+        if (typeof ack === 'function') {
+          ack({ ok: true, roomClosed: result.roomClosed });
         }
       } catch (err) {
         const formatted = formatErrorResponse(err);

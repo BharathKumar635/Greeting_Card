@@ -1,6 +1,7 @@
 import { CardStatus, Prisma } from '@prisma/client';
 import { buildShuffledPack } from '../game/deck';
 import { resolveCollectMatchAction, resolveDrawAction } from '../game/engine';
+import { closeVoiceRoom } from './voiceService';
 import { GAME_RULES } from '../game/rules';
 import {
   AuthoritativeGameState,
@@ -350,7 +351,7 @@ export async function executeDrawCard(params: {
 }): Promise<DrawCardTransactionResult> {
   const code = normalizeRoomCode(params.roomCode);
 
-  return prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
     const room = await tx.gameRoom.findUnique({
       where: { roomCode: code },
       include: {
@@ -540,6 +541,12 @@ export async function executeDrawCard(params: {
       gameState,
     };
   });
+
+  if (txResult.outcome.nextMatchStatus === 'COMPLETED') {
+    await closeVoiceRoom(txResult.gameState.roomCode, txResult.gameState.roomId);
+  }
+
+  return txResult;
 }
 
 export interface CollectMatchTransactionResult {
@@ -554,7 +561,7 @@ export async function executeCollectMatch(params: {
 }): Promise<CollectMatchTransactionResult> {
   const code = normalizeRoomCode(params.roomCode);
 
-  return prisma.$transaction(async (tx) => {
+  const txResult = await prisma.$transaction(async (tx) => {
     const room = await tx.gameRoom.findUnique({
       where: { roomCode: code },
       include: {
@@ -757,4 +764,10 @@ export async function executeCollectMatch(params: {
       gameState,
     };
   });
+
+  if (txResult.outcome.nextMatchStatus === 'COMPLETED') {
+    await closeVoiceRoom(txResult.gameState.roomCode, txResult.gameState.roomId);
+  }
+
+  return txResult;
 }

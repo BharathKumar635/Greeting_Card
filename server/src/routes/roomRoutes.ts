@@ -3,6 +3,7 @@ import {
   handleCreateRoom,
   handleGetRoom,
   handleJoinRoom,
+  handleLeaveRoom,
 } from '../controllers/roomController';
 import { requireAuth } from '../middleware/authMiddleware';
 
@@ -12,4 +13,5 @@ roomRouter.use(requireAuth);
 
 roomRouter.post('/', handleCreateRoom);
 roomRouter.post('/join', handleJoinRoom);
+roomRouter.post('/:roomCode/leave', handleLeaveRoom);
 roomRouter.get('/:roomCode', handleGetRoom);

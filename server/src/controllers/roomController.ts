@@ -5,6 +5,7 @@ import {
   createRoom,
   getRoomState,
   joinOrReconnectRoom,
+  leaveOrCloseRoom,
 } from '../services/roomService';
 
 const createRoomSchema = z.object({
@@ -16,6 +17,11 @@ const joinRoomSchema = z.object({
   roomCode: z.string().trim().min(1, 'Room code is required.'),
   playerName: z.string().trim().max(24).optional(),
   sessionToken: z.string().trim().min(1).optional(),
+});
+
+const leaveRoomSchema = z.object({
+  sessionToken: z.string().trim().min(1).optional(),
+  closeRoom: z.boolean().optional(),
 });
 
 export async function handleCreateRoom(
@@ -111,6 +117,58 @@ export async function handleGetRoom(
       ok: true,
       data: {
         gameState,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function handleLeaveRoom(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const roomCode = String(req.params.roomCode ?? '');
+    const parsed = leaveRoomSchema.parse(req.body ?? {});
+
+    const result = await leaveOrCloseRoom({
+      roomCode,
+      userId: req.user?.id,
+      sessionToken: parsed.sessionToken,
+      closeRoom: parsed.closeRoom,
+    });
+
+    const io = req.app.get('io') as SocketIOServer | undefined;
+    if (io) {
+      if (result.roomClosed) {
+        io.to(result.roomCode).emit('room_closed', {
+          roomCode: result.roomCode,
+          closedByPlayerId: result.playerId,
+          closedByPlayerNumber: result.playerNumber,
+          closedByName: result.playerName,
+          gameState: result.gameState,
+        });
+      } else {
+        io.to(result.roomCode).emit('player_left', {
+          roomCode: result.roomCode,
+          playerId: result.playerId,
+          playerNumber: result.playerNumber,
+          playerName: result.playerName,
+          connected: false,
+          gameState: result.gameState,
+        });
+      }
+      io.to(result.roomCode).emit('game_state_updated', result.gameState);
+    }
+
+    res.status(200).json({
+      ok: true,
+      data: {
+        roomCode: result.roomCode,
+        roomClosed: result.roomClosed,
+        gameState: result.gameState,
       },
     });
   } catch (err) {

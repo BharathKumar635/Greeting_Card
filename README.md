@@ -96,6 +96,9 @@ cp .env.example .env
 | `FRONTEND_PORT` | Host port mapped to Nginx `80` | `5173` |
 | `VITE_API_URL` | Optional API base URL (empty for Nginx proxy) | `` |
 | `VITE_SOCKET_URL` | Optional Socket.IO URL (empty for Nginx proxy) | `` |
+| `LIVEKIT_URL` | LiveKit Cloud WebSocket URL (`wss://...`) | `wss://your-project.livekit.cloud` |
+| `LIVEKIT_API_KEY` | LiveKit server API key (backend only) | `your_livekit_api_key` |
+| `LIVEKIT_API_SECRET` | LiveKit server API secret (never expose to client) | `your_livekit_api_secret` |
 
 For standalone local Node.js development (without Docker), also configure `server/.env` from `server/.env.example`.
 
@@ -220,6 +223,9 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
   - `FRONTEND_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
   - `CLIENT_URL=<Your Render Static Site URL, e.g. https://greeting-card-frontend.onrender.com>`
   - `SESSION_SECRET=<Strong random secret string>`
+  - `LIVEKIT_URL=<LiveKit Cloud WebSocket URL, e.g. wss://your-project.livekit.cloud>`
+  - `LIVEKIT_API_KEY=<LiveKit API Key>`
+  - `LIVEKIT_API_SECRET=<LiveKit API Secret>`
   - `RUN_MIGRATIONS=true`
   - *(Render automatically injects `PORT`; the server binds `0.0.0.0:$PORT`.)*
 
@@ -237,3 +243,53 @@ Create a Render PostgreSQL instance (e.g. `greeting-card-db`) and copy its **Int
   - **Destination**: `/index.html`
   - **Action**: `Rewrite`
   *(Already configured in `render.yaml` so direct links and page refreshes on `/room/:roomCode`, `/login`, and `/signup` work.)*
+
+---
+
+## Real-Time Multiplayer Voice Chat (LiveKit)
+
+The game room integrates real-time WebRTC audio communication via **LiveKit SFU**:
+- **Signaling & Game Events**: Socket.IO continues handling turns, card draws, matches, room joins, leaves, and room closure.
+- **Audio Media**: `livekit-client` connects directly to the LiveKit SFU room (`greeting-card-<ROOM_CODE>-<ROOM_ID_PREFIX>`). Audio never passes through Socket.IO.
+- **Security**: `POST /api/voice/token` requires an authenticated session (`requireAuth`), checks PostgreSQL room membership (`GamePlayer`), ensures the room is active (`WAITING` or `IN_PROGRESS`), and issues a short-lived least-privilege JWT (`roomJoin`, `canSubscribe`, `canPublishSources: ['microphone']`, `canPublishData: false`). `LIVEKIT_API_SECRET` never leaves the backend.
+- **Lifecycle Sync**: Leaving a room (`POST /api/rooms/:roomCode/leave` or `leave_room` socket event) calls LiveKit `removeParticipant` with token revocation; closing a room (`ABANDONED`) or ending a match (`COMPLETED`) calls LiveKit `deleteRoom` and disconnects all participants.
+
+### LiveKit Cloud Setup Guide
+
+1. Create a free account at [cloud.livekit.io](https://cloud.livekit.io) and create a new **Project** (e.g., `greeting-card-game`).
+2. Open **Settings → Keys** in your LiveKit Cloud dashboard and click **Add New Key**.
+3. Copy these three values into `server/.env` (for local Node dev), root `.env` (for Docker Compose), and Render Backend **Environment Variables**:
+   - `LIVEKIT_URL` (Project WebSocket URL, starting with `wss://...livekit.cloud`)
+   - `LIVEKIT_API_KEY`
+   - `LIVEKIT_API_SECRET`
+4. Restart the backend server. Open the same room in two authenticated browsers (or Normal + Incognito), toggle **Mic On**, grant browser microphone permission, and speak—only players in that same room code will hear each other and see live speaking indicators.
+
+---
+
+## Future Android Compatibility (React Native + Expo)
+
+The backend token endpoint (`POST /api/voice/token`), room-leave endpoint (`POST /api/rooms/:roomCode/leave`), and deterministic room/participant naming (`player:<playerId>`) are already mobile-ready. When building the React Native + Expo Android client:
+
+### 1. Required Packages & Native Development Build
+- LiveKit uses native WebRTC modules and **cannot run in Expo Go**; use an **Expo Development Build** (`npx expo prebuild` / EAS Build `eas build --profile development --platform android`).
+- Install compatible LiveKit React Native packages:
+  - `@livekit/react-native`
+  - `@livekit/react-native-webrtc`
+  - `@livekit/react-native-expo-plugin`
+  - `livekit-client`
+- Call `registerGlobals()` once in the app entry point (`App.tsx` / `index.ts`) before instantiating `new Room()`.
+
+### 2. Required Android Permissions & Expo Config (`app.json` / `app.config.ts`)
+Add `@livekit/react-native-expo-plugin` to `plugins` and declare Android audio permissions in `android.permissions`:
+- `android.permission.RECORD_AUDIO` — required to capture microphone audio.
+- `android.permission.MODIFY_AUDIO_SETTINGS` — required for speakerphone/earpiece audio routing.
+- `android.permission.BLUETOOTH` & `android.permission.BLUETOOTH_CONNECT` (Android 12+ API 31+) — required for Bluetooth headset audio.
+- `android.permission.INTERNET` & `android.permission.ACCESS_NETWORK_STATE` — required for WebRTC media/ICE.
+- Optional for background audio continuity: `android.permission.FOREGROUND_SERVICE` and `android.permission.FOREGROUND_SERVICE_MICROPHONE` (`foregroundServiceType="microphone"` on Android 14+ API 34+).
+
+Also request runtime permission via `PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)` before enabling the mic, and call `AudioSession.startAudioSession()` / `AudioSession.stopAudioSession()` around room voice lifecycle.
+
+### 3. Browser vs. Android Audio Differences
+- **Auth Transport:** Browsers send HTTP-only session cookies (`credentials: 'include'`). In React Native, configure persistent cookie storage or support `Authorization: Bearer <token>` on `/api/voice/token` and Socket.IO handshake if needed.
+- **Audio Session & Routing:** Browsers handle playback via hidden `<audio>` tags and `room.startAudio()` autoplay unlock; Android routes audio natively through `AudioSession` (no HTML `<audio>` elements) and switches automatically between earpiece, speakerphone, wired headset, and Bluetooth.
+- **Background Lifecycle (`AppState`):** When an Android app moves to `background`, Android aggressively suspends microphone capture unless an active Android Microphone Foreground Service is running. If you do not want background voice capture, subscribe to React Native `AppState` changes and mute the mic or disconnect voice when entering `background` (or keep it active with a foreground service notification while in a room).

@@ -1,5 +1,7 @@
 import {
   Layers,
+  Mic,
+  MicOff,
   Package,
   TrendingDown,
   Trophy,
@@ -7,6 +9,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PlayerStateView } from '../types/game';
+import { PlayerVoiceState } from '../types/voice';
 
 interface PlayerZoneProps {
   player: PlayerStateView;
@@ -15,6 +18,7 @@ interface PlayerZoneProps {
   isGameActive: boolean;
   isPendingCollection: boolean;
   isWinner: boolean;
+  voiceState?: PlayerVoiceState;
 }
 
 export function PlayerZone({
@@ -24,8 +28,11 @@ export function PlayerZone({
   isGameActive,
   isPendingCollection,
   isWinner,
+  voiceState,
 }: PlayerZoneProps) {
   const isOpponent = role === 'opponent';
+  const isSpeaking = Boolean(voiceState?.isSpeaking);
+  const micOn = Boolean(voiceState?.micEnabled);
 
   return (
     <section
@@ -43,10 +50,12 @@ export function PlayerZone({
       {/* Player Name & Connection Status */}
       <div className="flex items-center gap-3">
         <span
-          className={`flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-black ${
-            isOpponent
-              ? 'border-sky-400/45 bg-sky-500/20 text-sky-200'
-              : 'border-amber-400/45 bg-amber-500/20 text-amber-200'
+          className={`flex h-10 w-10 items-center justify-center rounded-xl border text-xs font-black transition-all ${
+            isSpeaking
+              ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200 ring-2 ring-emerald-400/75 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
+              : isOpponent
+                ? 'border-sky-400/45 bg-sky-500/20 text-sky-200'
+                : 'border-amber-400/45 bg-amber-500/20 text-amber-200'
           }`}
         >
           P{player.playerNumber}
@@ -73,7 +82,7 @@ export function PlayerZone({
             )}
           </div>
 
-          <div className="mt-0.5 flex items-center gap-2 text-xs">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
             {player.connected ? (
               <span className="inline-flex items-center gap-1 text-emerald-400">
                 <Wifi className="h-3.5 w-3.5" /> Connected
@@ -81,6 +90,23 @@ export function PlayerZone({
             ) : (
               <span className="inline-flex items-center gap-1 text-rose-400">
                 <WifiOff className="h-3.5 w-3.5" /> Disconnected
+              </span>
+            )}
+            <span className="text-slate-600">•</span>
+            {micOn ? (
+              <span
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  isSpeaking ? 'text-emerald-300' : 'text-emerald-400/90'
+                }`}
+              >
+                <Mic
+                  className={`h-3.5 w-3.5 ${isSpeaking ? 'animate-pulse' : ''}`}
+                />
+                {isSpeaking ? 'Speaking' : 'Mic On'}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-slate-400">
+                <MicOff className="h-3.5 w-3.5" /> Mic Off
               </span>
             )}
           </div>

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { AuthoritativeGameState } from '../src/game/types';
+import { seedCards } from '../prisma/seed';
 import { prisma } from '../src/prisma/client';
 import { createSocketServer } from '../src/socket/socketServer';
 
@@ -47,6 +48,7 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
   beforeAll(async () => {
     await prisma.$connect();
+    await seedCards();
     const cardCount = await prisma.card.count();
     if (cardCount < 50) {
       throw new Error('Database must be seeded with 50 cards before running integration tests.');
@@ -366,5 +368,34 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
     socketA.disconnect();
     socketBReconnected.disconnect();
+  });
+
+  it('serves stored hero .jpeg image paths from PostgreSQL via GET /api/cards and uses them during gameplay', async () => {
+    const unauthRes = await request(baseUrl).get('/api/cards');
+    expect(unauthRes.status).toBe(401);
+
+    const cardsRes = await request(baseUrl)
+      .get('/api/cards')
+      .set('Cookie', p1Cookie);
+    expect(cardsRes.status).toBe(200);
+    expect(cardsRes.body.ok).toBe(true);
+
+    const cards: Array<{ characterId: string; imageUrl: string }> =
+      cardsRes.body.data.cards;
+    expect(cards).toHaveLength(12);
+
+    const byId = new Map(cards.map((c) => [c.characterId, c.imageUrl]));
+    expect(byId.get('prabhas')).toBe('/cards/prabhas.jpeg');
+    expect(byId.get('mahesh_babu')).toBe('/cards/bob.jpeg');
+    expect(byId.get('allu_arjun')).toBe('/cards/bhaai.jpeg');
+    expect(byId.get('jr_ntr')).toBe('/cards/ntr.jpeg');
+    expect(byId.get('ram_charan')).toBe('/cards/rc.jpeg');
+    expect(byId.get('chiranjeevi')).toBe('/cards/chiru.jpg');
+    expect(byId.get('balakrishna')).toBe('/cards/nbk.webp');
+    expect(byId.get('nagarjuna')).toBe('/cards/nagarjuna.avif');
+    expect(byId.get('vijay_deverakonda')).toBe('/cards/vijay%20dev.jpg');
+    expect(byId.get('rajinikanth')).toBe('/cards/rajini.jpg');
+    expect(byId.get('thalapathy_vijay')).toBe('/cards/vijaythala.jpg');
+    expect(byId.get('raghava')).toBe('/cards/ragava.webp');
   });
 });

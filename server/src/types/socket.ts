@@ -84,3 +84,17 @@ export interface PlayerConnectionEventPayload {
   connected: boolean;
   gameState: AuthoritativeGameState;
 }
+
+export interface LeaveRoomPayload {
+  roomCode: string;
+  sessionToken?: string;
+  closeRoom?: boolean;
+}
+
+export interface RoomClosedEventPayload {
+  roomCode: string;
+  closedByPlayerId: string;
+  closedByPlayerNumber: 1 | 2;
+  closedByName: string;
+  gameState: AuthoritativeGameState;
+}

@@ -4,6 +4,7 @@ import {
   CardCategoryType,
   RoomSessionCredentials,
 } from '../types/game';
+import { VoiceTokenData } from '../types/voice';
 
 export interface CatalogCardDto {
   id: string;
@@ -175,6 +176,55 @@ export async function getRoomApi(
   );
   const parsed = await parseJsonResponse<GetRoomSuccessResponse>(res);
   return parsed.data.gameState;
+}
+
+export async function leaveRoomApi(params: {
+  roomCode: string;
+  sessionToken?: string;
+  closeRoom?: boolean;
+}): Promise<{
+  roomCode: string;
+  roomClosed: boolean;
+  gameState: AuthoritativeGameState;
+}> {
+  const res = await fetch(
+    `${API_BASE}/api/rooms/${encodeURIComponent(params.roomCode)}/leave`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: params.sessionToken,
+        closeRoom: params.closeRoom,
+      }),
+    }
+  );
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: {
+      roomCode: string;
+      roomClosed: boolean;
+      gameState: AuthoritativeGameState;
+    };
+  }>(res);
+  return parsed.data;
+}
+
+export async function getVoiceTokenApi(params: {
+  roomCode: string;
+  sessionToken?: string;
+}): Promise<VoiceTokenData> {
+  const res = await fetch(`${API_BASE}/api/voice/token`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: VoiceTokenData;
+  }>(res);
+  return parsed.data;
 }
 
 const SESSION_STORAGE_KEY_PREFIX = 'greeting_card_session_';

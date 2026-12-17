@@ -51,6 +51,9 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-local-docker-compose-session-secret-change-in-prod}
       RUN_MIGRATIONS: "false"
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
     ports:
       - "${BACKEND_PORT:-3001}:3001"
     healthcheck:
