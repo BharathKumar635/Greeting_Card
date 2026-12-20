@@ -1,31 +1,62 @@
-import { ArrowLeft, Coins, Gem, Layers, ShoppingCart, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Coins,
+  Gem,
+  Layers,
+  Loader2,
+  ShoppingCart,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { GameShellLayout } from '../components/GameShellLayout';
-
-const PLANNED_PACKS = [
-  {
-    title: 'Tollywood Legend Pack',
-    description: 'Collectible editions of iconic hero greeting cards.',
-    accent: 'border-[#315BFF]/55 bg-[#315BFF]/15 text-[#A78BFA]',
-  },
-  {
-    title: 'Heroines Elegance Set',
-    description: 'Festive tribute editions featuring signature star cards.',
-    accent: 'border-[#853BFF]/55 bg-[#853BFF]/15 text-[#A78BFA]',
-  },
-  {
-    title: 'Animated Icons Bundle',
-    description: 'Special celebratory themes for classic animated favorites.',
-    accent: 'border-[#A78BFA]/45 bg-[#101B45] text-white',
-  },
-];
+import { buyShopPackApi, getShopPacksApi } from '../services/api';
+import { useAuth } from '../store/authStore';
+import { ShopPackDto } from '../types/auth';
 
 export function ShopPage() {
   const navigate = useNavigate();
+  const { accountProfile, refreshAccount } = useAuth();
+
+  const [packs, setPacks] = useState<ShopPackDto[]>([]);
+  const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void refreshAccount();
+    getShopPacksApi()
+      .then((list) => setPacks(list))
+      .catch(() => {
+        // Ignore transient shop load issue
+      });
+  }, [refreshAccount]);
+
+  const coins = accountProfile?.wallet.coins ?? 0;
+  const diamonds = accountProfile?.wallet.diamonds ?? 0;
+  const totalCards = accountProfile?.inventorySummary.totalCardsOwned ?? 0;
+
+  const handleBuyPack = async (packId: string) => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setBuyingPackId(packId);
+    try {
+      const res = await buyShopPackApi(packId);
+      setStatusMessage(res.message);
+      await refreshAccount();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to complete purchase.'
+      );
+    } finally {
+      setBuyingPackId(null);
+    }
+  };
 
   return (
     <GameShellLayout>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 pb-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -36,8 +67,8 @@ export function ShopPage() {
             Home
           </button>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#853BFF]/55 bg-[#35146B]/70 px-3 py-1 text-[11px] font-bold tracking-wider text-[#A78BFA] uppercase">
-            <Sparkles className="h-3.5 w-3.5" />
-            Coming Soon
+            <Layers className="h-3.5 w-3.5" />
+            {totalCards} Cards Owned
           </span>
         </div>
 
@@ -49,8 +80,8 @@ export function ShopPage() {
             <div>
               <h1 className="text-xl font-black text-white">Card Shop</h1>
               <p className="text-xs text-[#A78BFA]">
-                In-game coins, diamonds, and cosmetic card packs will be
-                available in a future phase.
+                Spend your coins on verified card packs added directly to your
+                permanent PostgreSQL inventory.
               </p>
             </div>
           </div>
@@ -60,7 +91,9 @@ export function ShopPage() {
               <Coins className="h-5 w-5 text-amber-400" />
               <div>
                 <p className="text-[11px] font-semibold text-[#A78BFA]">Coins</p>
-                <p className="text-sm font-black text-white">0</p>
+                <p className="text-sm font-black text-white tabular-nums">
+                  {coins.toLocaleString()}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2 rounded-2xl border border-[#315BFF]/40 bg-[#050611]/75 p-3">
@@ -69,41 +102,73 @@ export function ShopPage() {
                 <p className="text-[11px] font-semibold text-[#A78BFA]">
                   Diamonds
                 </p>
-                <p className="text-sm font-black text-white">0</p>
+                <p className="text-sm font-black text-white tabular-nums">
+                  {diamonds.toLocaleString()}
+                </p>
               </div>
             </div>
           </div>
         </div>
 
+        {statusMessage && (
+          <div className="flex items-center gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-xs font-bold text-emerald-200">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{statusMessage}</span>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="flex items-center gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs font-bold text-rose-200">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         <div className="space-y-2.5">
           <h2 className="text-xs font-bold tracking-wider text-[#A78BFA] uppercase">
-            Upcoming Card Themes
+            Available Card Packs
           </h2>
-          {PLANNED_PACKS.map((pack) => (
-            <div
-              key={pack.title}
-              className="flex items-start justify-between gap-3 rounded-2xl border border-[#315BFF]/30 bg-[#080D25]/85 p-4 backdrop-blur"
-            >
-              <div className="flex items-start gap-3">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${pack.accent}`}
+          {packs.map((pack) => {
+            const canAfford = coins >= pack.priceCoins;
+            const isBuying = buyingPackId === pack.id;
+            return (
+              <div
+                key={pack.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#315BFF]/30 bg-[#080D25]/85 p-4 backdrop-blur"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#315BFF]/55 bg-[#315BFF]/15 text-[#A78BFA]">
+                    <Layers className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-white">
+                      {pack.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#A78BFA]/85">
+                      {pack.description}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canAfford || isBuying}
+                  onClick={() => void handleBuyPack(pack.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition ${
+                    canAfford
+                      ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 hover:brightness-110'
+                      : 'cursor-not-allowed border border-slate-700 bg-slate-900 text-slate-500'
+                  }`}
                 >
-                  <Layers className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-white">
-                    {pack.title}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-[#A78BFA]/85">
-                    {pack.description}
-                  </p>
-                </div>
+                  {isBuying ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Coins className="h-3.5 w-3.5" />
+                  )}
+                  {pack.priceCoins}
+                </button>
               </div>
-              <span className="shrink-0 rounded-lg border border-[#315BFF]/40 bg-[#101B45] px-2.5 py-1 text-[10px] font-bold text-[#A78BFA] uppercase">
-                Soon
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </GameShellLayout>

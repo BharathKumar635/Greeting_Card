@@ -24,7 +24,7 @@ const CATEGORY_LABELS: Record<CardCategoryType, string> = {
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, accountProfile, refreshAccount } = useAuth();
 
   const [isFriendsModalOpen, setIsFriendsModalOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<ShowcaseCardItem | null>(
@@ -58,12 +58,24 @@ export function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    void refreshAccount();
+  }, [refreshAccount]);
+
   const savedTableName = getSavedTableName(user?.id) ?? undefined;
 
   return (
     <GameShellLayout fullWidth>
       {/* Independent Upper HUD Controls */}
-      {user && <TopProfileHeader user={user} displayName={savedTableName} />}
+      {user && (
+        <TopProfileHeader
+          user={user}
+          displayName={savedTableName}
+          coins={accountProfile?.wallet.coins ?? 0}
+          diamonds={accountProfile?.wallet.diamonds ?? 0}
+          level={accountProfile?.stats.level ?? 1}
+        />
+      )}
 
       {/* Main Dark Space Lobby */}
       <main className="relative flex flex-1 flex-col justify-start pt-1">

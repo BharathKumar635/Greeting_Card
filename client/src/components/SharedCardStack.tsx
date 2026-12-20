@@ -7,11 +7,13 @@ import { GreetingCardView } from './GreetingCardView';
 interface SharedCardStackProps {
   cards: SharedBenchCardView[];
   highlightedCardIds?: Set<string>;
+  isArranged?: boolean;
 }
 
 export function SharedCardStack({
   cards,
   highlightedCardIds,
+  isArranged = false,
 }: SharedCardStackProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -19,38 +21,46 @@ export function SharedCardStack({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [cards.length]);
+  }, [cards.length, isArranged]);
 
   const stackExtra = Math.max(0, cards.length - 1);
+  const stackStep = isArranged ? '16px' : '26px';
 
   return (
     <div
-      className="flex w-full flex-col items-center justify-center"
+      className="flex h-full min-h-0 w-full flex-col items-center justify-center"
       aria-label="Shared Central Card Stack"
     >
       <div
         ref={scrollRef}
-        className="relative flex max-h-[450px] w-full max-w-[320px] justify-center overflow-x-hidden overflow-y-auto px-4 py-3 sm:max-h-[600px] sm:max-w-[420px]"
+        className="relative flex max-h-full w-full max-w-[500px] justify-center overflow-x-hidden overflow-y-auto px-2 py-2"
       >
         {cards.length === 0 ? (
-          <div className="flex h-[368px] w-[264px] flex-col items-center justify-center rounded-3xl border-2 border-dashed border-emerald-300/35 bg-black/25 p-6 text-center sm:h-[472px] sm:w-[340px]">
-            <Sparkles className="mb-3 h-10 w-10 text-amber-300/65" />
-            <p className="text-base font-bold text-emerald-100/85 sm:text-lg">
-              Shared Table Pile
+          <div className="arena-card-dimensions flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/20 bg-black/45 p-6 text-center backdrop-blur-sm">
+            <Sparkles className="mb-3 h-10 w-10 text-zinc-300/75" />
+            <p className="arena-player-heading text-base font-black tracking-wider uppercase sm:text-lg">
+              Shared Card Arena
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-emerald-200/60 sm:text-sm">
-              Click NEXT CARD to place the first greeting card onto the table
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
+              Tap your stacked card deck below to play the first greeting card
             </p>
           </div>
         ) : (
           <div
             className="shared-stack-canvas relative shrink-0"
-            style={{ '--stack-extra': stackExtra } as CSSProperties}
+            style={
+              {
+                '--stack-extra': stackExtra,
+                '--stack-step': stackStep,
+              } as CSSProperties
+            }
           >
             {cards.map((card, index) => {
               const isTop = index === cards.length - 1;
-              const tiltDeg = isTop ? 0 : index % 2 === 0 ? -1.2 : 1.2;
-              const nudgeX = isTop ? 0 : index % 2 === 0 ? -3 : 3;
+              const tiltDeg =
+                isArranged || isTop ? 0 : index % 2 === 0 ? -1.4 : 1.4;
+              const nudgeX =
+                isArranged || isTop ? 0 : index % 2 === 0 ? -4 : 4;
 
               return (
                 <div

@@ -34,16 +34,109 @@ enum CardStatus {
   DISCARDED
 }
 
+enum WalletCurrency {
+  COINS
+  DIAMONDS
+}
+
+enum WalletTransactionType {
+  STARTER_REWARD
+  DAILY_REWARD
+  MATCH_REWARD
+  SHOP_PURCHASE
+  CARD_PURCHASE
+  ADMIN_ADJUSTMENT
+}
+
 model User {
-  id           String        @id @default(uuid())
-  name         String
-  email        String        @unique
-  passwordHash String
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  lastLoginAt  DateTime?
-  sessions     UserSession[]
-  gamePlayers  GamePlayer[]
+  id                 String               @id @default(uuid())
+  userCode           String               @unique
+  name               String
+  email              String               @unique
+  passwordHash       String
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  lastLoginAt        DateTime?
+  sessions           UserSession[]
+  gamePlayers        GamePlayer[]
+  wallet             PlayerWallet?
+  inventory          UserCard[]
+  cardArrangement    UserCardArrangement?
+  stats              UserStats?
+  walletTransactions WalletTransaction[]
+}
+
+model UserCardArrangement {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  orderedCardIds String[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PlayerWallet {
+  id                  String    @id @default(uuid())
+  userId              String    @unique
+  coins               Int       @default(0)
+  diamonds            Int       @default(0)
+  starterCoinsGranted Boolean   @default(false)
+  starterCardsGranted Boolean   @default(false)
+  starterGrantedAt    DateTime?
+  lastDailyRewardAt   DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserStats {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  gamesPlayed         Int      @default(0)
+  gamesWon            Int      @default(0)
+  gamesLost           Int      @default(0)
+  gamesDrawn          Int      @default(0)
+  roundsWon           Int      @default(0)
+  cardsCollectedTotal Int      @default(0)
+  cardsLostTotal      Int      @default(0)
+  xp                  Int      @default(0)
+  level               Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserCard {
+  id         String   @id @default(uuid())
+  userId     String
+  cardId     String
+  quantity   Int      @default(1)
+  acquiredAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card       Card     @relation(fields: [cardId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@index([cardId])
+}
+
+model WalletTransaction {
+  id              String                @id @default(uuid())
+  userId          String
+  type            WalletTransactionType
+  currency        WalletCurrency        @default(COINS)
+  amount          Int
+  previousBalance Int
+  newBalance      Int
+  description     String
+  referenceId     String?
+  createdAt       DateTime              @default(now())
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, type])
+  @@index([referenceId])
 }
 
 model UserSession {
@@ -101,6 +194,7 @@ model Card {
   imageUrl      String
   createdAt     DateTime     @default(now())
   playerCards   PlayerCard[]
+  userCards     UserCard[]
 
   @@index([characterId])
 }
@@ -112,6 +206,7 @@ model GameMatch {
   turnNumber               Int          @default(1)
   status                   MatchStatus  @default(WAITING)
   winnerId                 String?
+  rewardsSettled           Boolean      @default(false)
   lastRoundWinnerId        String?
   lastMatchedCharacterId   String?
   lastMatchedCharacterName String?

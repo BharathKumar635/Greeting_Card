@@ -16,6 +16,9 @@
  */
 export const GAME_RULES = {
   PACK_SIZE: 50,
+  MIN_CARDS_TO_PLAY: 10,
+  MIN_CARDS_TO_PLAY_MESSAGE:
+    'You need at least 10 cards to play. Visit the Shop to get more cards.',
   MAX_PLAYERS_PER_ROOM: 2,
   STARTING_TURN: 1 as 1 | 2,
   MATCH_COMPARISON_MODE: 'accumulated_pile_pending_get' as const,

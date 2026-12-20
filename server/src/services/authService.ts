@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import {
   SESSION_TTL_PERSISTENT_MS,
@@ -10,9 +11,11 @@ import {
   hashToken,
   verifyPassword,
 } from '../utils/security';
+import { initializeNewAccountProgressTx } from './accountService';
 
 export interface AuthUserView {
   id: string;
+  userCode: string;
   name: string;
   email: string;
   createdAt: string;
@@ -21,6 +24,7 @@ export interface AuthUserView {
 
 function toAuthUserView(user: {
   id: string;
+  userCode: string;
   name: string;
   email: string;
   createdAt: Date;
@@ -28,6 +32,7 @@ function toAuthUserView(user: {
 }): AuthUserView {
   return {
     id: user.id,
+    userCode: user.userCode,
     name: user.name,
     email: user.email,
     createdAt: user.createdAt.toISOString(),
@@ -43,7 +48,10 @@ export async function registerUser(params: {
   name: string;
   email: string;
   password: string;
-}): Promise<{ user: AuthUserView }> {
+}): Promise<{
+  user: AuthUserView;
+  starterRewards: { coinsGranted: number; cardsGranted: number };
+}> {
   const email = normalizeEmail(params.email);
   const name = params.name.trim();
 
@@ -61,15 +69,46 @@ export async function registerUser(params: {
 
   const passwordHash = await hashPassword(params.password);
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email,
-      passwordHash,
-    },
-  });
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const seqRows = await tx.$queryRaw<Array<{ nextCode: string }>>`
+        SELECT ('USER_' || nextval('"user_code_seq"')) AS "nextCode"
+      `;
+      const userCode = seqRows[0]?.nextCode;
+      if (!userCode) {
+        throw new Error('Failed to generate permanent user account code.');
+      }
 
-  return { user: toAuthUserView(user) };
+      const user = await tx.user.create({
+        data: {
+          userCode,
+          name,
+          email,
+          passwordHash,
+        },
+      });
+
+      const starterRewards = await initializeNewAccountProgressTx(tx, user.id);
+
+      return { user, starterRewards };
+    });
+
+    return {
+      user: toAuthUserView(created.user),
+      starterRewards: created.starterRewards,
+    };
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === 'P2002'
+    ) {
+      throw new ConflictError(
+        'An account with this email address already exists.',
+        'EMAIL_ALREADY_EXISTS'
+      );
+    }
+    throw err;
+  }
 }
 
 export async function loginUser(params: {

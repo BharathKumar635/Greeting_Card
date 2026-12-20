@@ -5,6 +5,7 @@ import { AuthoritativeGameState } from '../game/types';
 import { prisma } from '../prisma/client';
 import {
   ForbiddenError,
+  InvalidActionError,
   NotFoundError,
   RoomFullError,
   RoomUnavailableError,
@@ -19,6 +20,7 @@ import {
   buildAuthoritativeGameState,
   initializeMatchCardsTx,
 } from './gameService';
+import { assertMinimumCardsToPlay } from './accountService';
 import { closeVoiceRoom, removeVoiceParticipant } from './voiceService';
 
 export interface RoomActionResult {
@@ -48,6 +50,8 @@ export async function createRoom(params: {
   userId?: string | null;
   socketId?: string | null;
 }): Promise<RoomActionResult> {
+  await assertMinimumCardsToPlay(prisma, params.userId);
+
   const sessionToken = params.sessionToken?.trim() || randomUUID();
   const playerName = sanitizePlayerName(params.playerName, 'Player 1');
 
@@ -167,6 +171,21 @@ export async function joinOrReconnectRoom(params: {
     );
 
     if (existingPlayer) {
+      if (
+        existingPlayer.userId &&
+        params.userId &&
+        existingPlayer.userId !== params.userId
+      ) {
+        throw new ForbiddenError(
+          'This room session belongs to another user account.',
+          'NOT_ROOM_MEMBER'
+        );
+      }
+
+      if (freshRoom.status === RoomStatus.WAITING) {
+        await assertMinimumCardsToPlay(tx, existingPlayer.userId ?? params.userId);
+      }
+
       await tx.gamePlayer.update({
         where: { id: existingPlayer.id },
         data: {
@@ -188,6 +207,18 @@ export async function joinOrReconnectRoom(params: {
       };
     }
 
+    // Prevent the same permanent User account from joining the same room from a different tab/device/session
+    const sameUserInRoom = params.userId
+      ? freshRoom.players.find((p) => p.userId === params.userId)
+      : undefined;
+
+    if (sameUserInRoom) {
+      throw new InvalidActionError(
+        'You cannot play against yourself. Ask another player to join your room.',
+        'SELF_PLAY_NOT_ALLOWED'
+      );
+    }
+
     if (freshRoom.status === RoomStatus.COMPLETED) {
       throw new RoomUnavailableError(
         'This room is no longer available because the match has ended.'
@@ -198,9 +229,18 @@ export async function joinOrReconnectRoom(params: {
       throw new RoomFullError('This room is already full.');
     }
 
+    await assertMinimumCardsToPlay(tx, params.userId);
+
     const player1 = freshRoom.players[0];
     if (!player1) {
       throw new RoomUnavailableError('Room state is invalid.');
+    }
+
+    if (player1.userId && params.userId && player1.userId === params.userId) {
+      throw new InvalidActionError(
+        'You cannot play against yourself. Ask another player to join your room.',
+        'SELF_PLAY_NOT_ALLOWED'
+      );
     }
 
     const player2Name = sanitizePlayerName(params.playerName, 'Player 2');

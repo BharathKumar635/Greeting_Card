@@ -1,4 +1,11 @@
-import { AuthUser } from '../types/auth';
+import {
+  AccountProfileDto,
+  ArrangedCardSlotDto,
+  AuthUser,
+  ShopPackDto,
+  UserInventoryCardDto,
+  WalletTransactionDto,
+} from '../types/auth';
 import {
   AuthoritativeGameState,
   CardCategoryType,
@@ -225,6 +232,175 @@ export async function getVoiceTokenApi(params: {
     data: VoiceTokenData;
   }>(res);
   return parsed.data;
+}
+
+export async function getAccountProfileApi(): Promise<AccountProfileDto> {
+  const res = await fetch(`${API_BASE}/api/account/profile`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: AccountProfileDto;
+  }>(res);
+  return parsed.data;
+}
+
+export async function getInventoryApi(): Promise<{
+  totalCards: number;
+  uniqueCards: number;
+  cards: UserInventoryCardDto[];
+}> {
+  const res = await fetch(`${API_BASE}/api/account/inventory`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: {
+      totalCards: number;
+      uniqueCards: number;
+      cards: UserInventoryCardDto[];
+    };
+  }>(res);
+  return parsed.data;
+}
+
+export async function getArrangedInventoryApi(): Promise<{
+  totalCards: number;
+  updatedAt: string | null;
+  cards: ArrangedCardSlotDto[];
+}> {
+  const res = await fetch(`${API_BASE}/api/account/inventory/arranged`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: {
+      totalCards: number;
+      updatedAt: string | null;
+      cards: ArrangedCardSlotDto[];
+    };
+  }>(res);
+  return parsed.data;
+}
+
+export async function saveArrangedInventoryOrderApi(
+  orderedCardIds: string[]
+): Promise<{
+  totalCards: number;
+  updatedAt: string;
+}> {
+  const res = await fetch(`${API_BASE}/api/account/inventory/order`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderedCardIds }),
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: {
+      totalCards: number;
+      updatedAt: string;
+    };
+  }>(res);
+  return parsed.data;
+}
+
+export async function getTransactionsApi(limit = 30): Promise<{
+  total: number;
+  transactions: WalletTransactionDto[];
+}> {
+  const res = await fetch(
+    `${API_BASE}/api/account/transactions?limit=${encodeURIComponent(String(limit))}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+    }
+  );
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: {
+      total: number;
+      transactions: WalletTransactionDto[];
+    };
+  }>(res);
+  return parsed.data;
+}
+
+export async function getShopPacksApi(): Promise<ShopPackDto[]> {
+  const res = await fetch(`${API_BASE}/api/account/shop/packs`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    data: { packs: ShopPackDto[] };
+  }>(res);
+  return parsed.data.packs;
+}
+
+export async function buyShopPackApi(packId: string): Promise<{
+  message: string;
+  coins: number;
+  totalCardsOwned: number;
+  awardedCards: Array<{
+    cardId: string;
+    cardCode: string;
+    characterName: string;
+    tagline: string;
+    imageUrl: string;
+  }>;
+}> {
+  const res = await fetch(`${API_BASE}/api/account/shop/buy-pack`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ packId }),
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    message: string;
+    data: {
+      coins: number;
+      totalCardsOwned: number;
+      awardedCards: Array<{
+        cardId: string;
+        cardCode: string;
+        characterName: string;
+        tagline: string;
+        imageUrl: string;
+      }>;
+    };
+  }>(res);
+  return {
+    message: parsed.message,
+    ...parsed.data,
+  };
+}
+
+export async function claimDailyRewardApi(): Promise<{
+  message: string;
+  rewardCoins: number;
+  coins: number;
+}> {
+  const res = await fetch(`${API_BASE}/api/account/rewards/daily`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  const parsed = await parseJsonResponse<{
+    ok: true;
+    message: string;
+    data: {
+      rewardCoins: number;
+      coins: number;
+    };
+  }>(res);
+  return {
+    message: parsed.message,
+    ...parsed.data,
+  };
 }
 
 const SESSION_STORAGE_KEY_PREFIX = 'greeting_card_session_';

@@ -11,13 +11,32 @@ declare global {
   }
 }
 
+export function extractSessionTokenFromRequest(
+  req: Request
+): string | undefined {
+  const cookieToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  if (cookieToken && cookieToken.trim()) {
+    return cookieToken.trim();
+  }
+
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    if (bearer) {
+      return bearer;
+    }
+  }
+
+  return undefined;
+}
+
 export async function requireAuth(
   req: Request,
   _res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+    const rawToken = extractSessionTokenFromRequest(req);
     const user = await getUserBySessionToken(rawToken);
 
     if (!user) {

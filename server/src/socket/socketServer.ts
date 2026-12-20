@@ -22,7 +22,25 @@ export function createSocketServer(
   io.use(async (socket, next) => {
     try {
       const cookies = parseCookieHeader(socket.handshake.headers.cookie);
-      const rawToken = cookies[SESSION_COOKIE_NAME];
+      let rawToken = cookies[SESSION_COOKIE_NAME];
+
+      if (!rawToken) {
+        const authToken = socket.handshake.auth?.token;
+        if (typeof authToken === 'string' && authToken.trim()) {
+          rawToken = authToken.trim();
+        }
+      }
+
+      if (!rawToken) {
+        const authHeader = socket.handshake.headers.authorization;
+        if (
+          typeof authHeader === 'string' &&
+          authHeader.startsWith('Bearer ')
+        ) {
+          rawToken = authHeader.slice('Bearer '.length).trim();
+        }
+      }
+
       const user = await getUserBySessionToken(rawToken);
 
       if (!user) {

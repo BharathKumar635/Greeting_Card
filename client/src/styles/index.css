@@ -60,23 +60,29 @@
   animation: collectSweep 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+:root {
+  --arena-card-w: min(88vw, 430px);
+  --arena-card-h: min(63dvh, 550px);
+}
+
+.arena-card-dimensions {
+  width: var(--arena-card-w);
+  height: var(--arena-card-h);
+}
+
 .shared-stack-canvas {
-  width: 264px;
-  height: calc(368px + var(--stack-extra, 0) * 34px);
+  width: var(--arena-card-w);
+  height: calc(var(--arena-card-h) + var(--stack-extra, 0) * var(--stack-step, 26px));
 }
 
 .shared-stack-card {
-  top: calc(var(--card-idx, 0) * 34px);
+  top: calc(var(--card-idx, 0) * var(--stack-step, 26px));
 }
 
 @media (min-width: 640px) {
-  .shared-stack-canvas {
-    width: 340px;
-    height: calc(472px + var(--stack-extra, 0) * 40px);
-  }
-
-  .shared-stack-card {
-    top: calc(var(--card-idx, 0) * 40px);
+  :root {
+    --arena-card-w: min(86vw, 450px);
+    --arena-card-h: min(64dvh, 570px);
   }
 }
 
@@ -99,6 +105,18 @@
   filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.9));
 }
 
+.arena-player-heading {
+  font-family: 'Cinzel', Georgia, serif;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 65%, #a1a1aa 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.safe-area-pt {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
 .safe-area-pb {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
 }

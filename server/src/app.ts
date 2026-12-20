@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { prisma } from './prisma/client';
+import { accountRouter } from './routes/accountRoutes';
 import { authRouter } from './routes/authRoutes';
 import { cardRouter } from './routes/cardRoutes';
 import { roomRouter } from './routes/roomRoutes';
@@ -66,6 +67,7 @@ export function createApp(clientOrigin = resolveConfiguredOrigins()) {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/account', accountRouter);
   app.use('/api/cards', cardRouter);
   app.use('/api/rooms', roomRouter);
   app.use('/api/voice', voiceRouter);

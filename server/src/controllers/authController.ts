@@ -1,15 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
+import { extractSessionTokenFromRequest } from '../middleware/authMiddleware';
 import {
   loginUser,
   logoutSession,
   registerUser,
 } from '../services/authService';
-import {
-  clearSessionCookie,
-  SESSION_COOKIE_NAME,
-  setSessionCookie,
-} from '../utils/cookies';
+import { clearSessionCookie, setSessionCookie } from '../utils/cookies';
 
 const passwordSchema = z
   .string()
@@ -33,6 +30,7 @@ const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address.'),
   password: z.string().min(1, 'Password is required.'),
   rememberMe: z.boolean().optional().default(true),
+  tokenTransport: z.enum(['cookie', 'bearer']).optional(),
 });
 
 export async function handleRegister(
@@ -53,6 +51,7 @@ export async function handleRegister(
       message: 'Account created successfully! Please sign in.',
       data: {
         user: result.user,
+        starterRewards: result.starterRewards,
       },
     });
   } catch (err) {
@@ -75,11 +74,20 @@ export async function handleLogin(
 
     setSessionCookie(req, res, rawSessionToken, rememberMe);
 
+    const isMobileClient =
+      req.headers['x-client-type'] === 'mobile' ||
+      parsed.tokenTransport === 'bearer';
+
     res.status(200).json({
       ok: true,
-      data: {
-        user,
-      },
+      data: isMobileClient
+        ? {
+            user,
+            accessToken: rawSessionToken,
+          }
+        : {
+            user,
+          },
     });
   } catch (err) {
     next(err);
@@ -92,7 +100,7 @@ export async function handleLogout(
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+    const rawToken = extractSessionTokenFromRequest(req);
     await logoutSession(rawToken);
     clearSessionCookie(req, res);
 

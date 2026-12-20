@@ -1,6 +1,10 @@
 import { CardStatus, Prisma } from '@prisma/client';
 import { buildShuffledPack } from '../game/deck';
 import { resolveCollectMatchAction, resolveDrawAction } from '../game/engine';
+import {
+  settleMatchCompletionRewardsTx,
+  syncRoundCollectionToInventoryTx,
+} from './accountService';
 import { closeVoiceRoom } from './voiceService';
 import { GAME_RULES } from '../game/rules';
 import {
@@ -24,6 +28,51 @@ import { normalizeRoomCode } from '../utils/roomCode';
 
 type TxClient = Prisma.TransactionClient;
 
+async function buildPlayerMatchPool(
+  tx: TxClient,
+  playerId: string
+): Promise<Array<{ id: string }>> {
+  const player = await tx.gamePlayer.findUnique({
+    where: { id: playerId },
+    select: { userId: true },
+  });
+
+  if (!player?.userId) {
+    throw new InvalidActionError(
+      GAME_RULES.MIN_CARDS_TO_PLAY_MESSAGE,
+      'INSUFFICIENT_CARDS_TO_PLAY'
+    );
+  }
+
+  const ownedRows = await tx.userCard.findMany({
+    where: {
+      userId: player.userId,
+      quantity: { gt: 0 },
+    },
+    select: {
+      cardId: true,
+      quantity: true,
+    },
+    orderBy: { cardId: 'asc' },
+  });
+
+  const expandedOwned: Array<{ id: string }> = [];
+  for (const row of ownedRows) {
+    for (let i = 0; i < row.quantity; i += 1) {
+      expandedOwned.push({ id: row.cardId });
+    }
+  }
+
+  if (expandedOwned.length < GAME_RULES.MIN_CARDS_TO_PLAY) {
+    throw new InvalidActionError(
+      GAME_RULES.MIN_CARDS_TO_PLAY_MESSAGE,
+      'INSUFFICIENT_CARDS_TO_PLAY'
+    );
+  }
+
+  return expandedOwned;
+}
+
 export async function initializeMatchCardsTx(
   tx: TxClient,
   matchId: string,
@@ -38,19 +87,13 @@ export async function initializeMatchCardsTx(
     return;
   }
 
-  const catalogCards = await tx.card.findMany({
-    orderBy: { cardCode: 'asc' },
-  });
+  const [pool1, pool2] = await Promise.all([
+    buildPlayerMatchPool(tx, player1Id),
+    buildPlayerMatchPool(tx, player2Id),
+  ]);
 
-  if (catalogCards.length === 0) {
-    throw new InvalidActionError(
-      'Card catalog is empty. Please run the database seed before starting a game.',
-      'CARD_CATALOG_EMPTY'
-    );
-  }
-
-  const pack1 = buildShuffledPack(catalogCards, GAME_RULES.PACK_SIZE);
-  const pack2 = buildShuffledPack(catalogCards, GAME_RULES.PACK_SIZE);
+  const pack1 = buildShuffledPack(pool1, GAME_RULES.PACK_SIZE);
+  const pack2 = buildShuffledPack(pool2, GAME_RULES.PACK_SIZE);
 
   const playerCardsData: Prisma.PlayerCardCreateManyInput[] = [];
 
@@ -515,6 +558,11 @@ export async function executeDrawCard(params: {
           where: { id: room.id },
           data: { status: 'COMPLETED' },
         });
+        await settleMatchCompletionRewardsTx(tx, {
+          matchId: lockedMatch.id,
+          overallWinnerPlayerId: outcome.overallWinnerId,
+          players: room.players,
+        });
       }
     }
 
@@ -697,6 +745,18 @@ export async function executeCollectMatch(params: {
           benchOrder: null,
         },
       });
+
+      const collectedSet = new Set(outcome.opponentCollectedCardIds);
+      const collectedCardDesignIds = benchRows
+        .filter((r) => collectedSet.has(r.id))
+        .map((r) => r.cardId);
+
+      await syncRoundCollectionToInventoryTx(tx, {
+        winnerUserId: actingPlayer.userId,
+        loserUserId: opponentPlayer.userId,
+        collectedCardIds: collectedCardDesignIds,
+        matchId: lockedMatch.id,
+      });
     }
 
     // 2. Return winner's own played cards to the bottom of winner's remaining pack
@@ -742,6 +802,11 @@ export async function executeCollectMatch(params: {
       await tx.gameRoom.update({
         where: { id: room.id },
         data: { status: 'COMPLETED' },
+      });
+      await settleMatchCompletionRewardsTx(tx, {
+        matchId: lockedMatch.id,
+        overallWinnerPlayerId: outcome.overallWinnerId,
+        players: room.players,
       });
     }
 

@@ -28,7 +28,14 @@ export function PlayWithFriendsModal({
   onClose,
 }: PlayWithFriendsModalProps) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, accountProfile } = useAuth();
+  const MIN_CARDS_TO_PLAY = 10;
+  const MIN_CARDS_MESSAGE =
+    'You need at least 10 cards to play. Visit the Shop to get more cards.';
+  const ownedCardCount =
+    accountProfile?.inventorySummary.totalCardsOwned ?? null;
+  const hasInsufficientCards =
+    ownedCardCount !== null && ownedCardCount < MIN_CARDS_TO_PLAY;
 
   const [playerName, setPlayerName] = useState(
     () => getSavedTableName(user?.id) || user?.name || ''
@@ -55,6 +62,10 @@ export function PlayWithFriendsModal({
 
   const handleCreateRoom = async () => {
     setError(null);
+    if (hasInsufficientCards) {
+      setError(MIN_CARDS_MESSAGE);
+      return;
+    }
     setIsCreating(true);
     try {
       const clientToken = getOrCreateClientToken();
@@ -95,6 +106,11 @@ export function PlayWithFriendsModal({
       setError(
         'Invalid room code. Please enter a valid 6-character alphanumeric code.'
       );
+      return;
+    }
+
+    if (hasInsufficientCards) {
+      setError(MIN_CARDS_MESSAGE);
       return;
     }
 
@@ -187,13 +203,27 @@ export function PlayWithFriendsModal({
         </div>
 
         {/* Error Display */}
-        {error && (
+        {(error || hasInsufficientCards) && (
           <div
             role="alert"
-            className="relative mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/50 bg-rose-500/15 p-3 text-xs font-medium text-rose-100 sm:text-sm"
+            className="relative mt-4 flex flex-col gap-2 rounded-xl border border-rose-500/50 bg-rose-500/15 p-3 text-xs font-medium text-rose-100 sm:text-sm"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-            <span>{error}</span>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span>{error || MIN_CARDS_MESSAGE}</span>
+            </div>
+            {(hasInsufficientCards || (error && error.includes('Shop'))) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate('/shop');
+                }}
+                className="self-start rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-110"
+              >
+                Visit Shop
+              </button>
+            )}
           </div>
         )}
 

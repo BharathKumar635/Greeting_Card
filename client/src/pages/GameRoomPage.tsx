@@ -3,32 +3,42 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowUpRight,
-  Check,
-  Copy,
   Loader2,
   LogOut,
-  Play,
-  Sparkles,
-  Trophy,
-  Users,
-  Wifi,
-  WifiOff,
+  Mic,
+  MicOff,
+  Volume2,
 } from 'lucide-react';
+import { ArenaPlayerNavbar } from '../components/ArenaPlayerNavbar';
+import { CardArrangementPanel } from '../components/CardArrangementPanel';
 import { MatchFoundModal } from '../components/MatchFoundModal';
 import { MatchNotification } from '../components/MatchNotification';
-import { PlayerZone } from '../components/PlayerZone';
 import { SharedCardStack } from '../components/SharedCardStack';
-import { VoiceChatBar } from '../components/VoiceChatBar';
+import { SpaceBackground } from '../components/SpaceBackground';
 import { WaitingRoom } from '../components/WaitingRoom';
 import { useGameRoom } from '../hooks/useGameRoom';
 import { useVoiceChat } from '../hooks/useVoiceChat';
 import { disconnectSocket } from '../services/socket';
+import { useAuth } from '../store/authStore';
 import { useGameStore } from '../store/gameStore';
+
+function formatPermanentId(
+  userCode: string | undefined,
+  playerId: string | undefined
+): string {
+  if (userCode && userCode.trim()) {
+    return userCode.trim().toUpperCase();
+  }
+  if (playerId) {
+    return playerId.slice(0, 6).toUpperCase();
+  }
+  return '000000';
+}
 
 export function GameRoomPage() {
   const { roomCode = '' } = useParams<{ roomCode: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { resetGameStore } = useGameStore();
   const {
     gameState,
@@ -39,7 +49,6 @@ export function GameRoomPage() {
     isLoading,
     isDrawing,
     isCollecting,
-    socketConnected,
     drawCard,
     collectMatch,
     leaveRoom,
@@ -54,19 +63,8 @@ export function GameRoomPage() {
     enabled: Boolean(gameState && session?.playerId),
   });
 
-  const [copied, setCopied] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
-
-  const handleCopyCode = async () => {
-    if (!gameState) return;
-    try {
-      await navigator.clipboard.writeText(gameState.roomCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard fallback ignored
-    }
-  };
+  const [isArrangeOpen, setIsArrangeOpen] = useState(false);
 
   const handleExitRoom = async (closeRoom: boolean) => {
     if (isLeaving) return;
@@ -83,31 +81,45 @@ export function GameRoomPage() {
 
   if (isLoading && !gameState) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 text-center">
-        <Loader2 className="h-10 w-10 animate-spin text-amber-400" />
-        <p className="mt-4 text-sm font-medium text-slate-300">
-          Connecting to game room {roomCode.toUpperCase()}...
-        </p>
+      <div className="relative flex h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#050507] px-4 text-center text-white">
+        <SpaceBackground />
+        <div className="relative z-10 flex flex-col items-center">
+          <Loader2 className="h-10 w-10 animate-spin text-white" />
+          <p className="arena-player-heading mt-4 text-sm font-bold tracking-wider uppercase">
+            Connecting to Room {roomCode.toUpperCase()}...
+          </p>
+        </div>
       </div>
     );
   }
 
   if (errorMessage && !gameState) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4">
-        <div className="w-full max-w-md rounded-3xl border border-rose-500/40 bg-slate-900 p-6 text-center shadow-xl">
+      <div className="relative flex h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#050507] px-4 text-white">
+        <SpaceBackground />
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-rose-500/40 bg-black/85 p-6 text-center shadow-2xl backdrop-blur-md">
           <AlertCircle className="mx-auto h-10 w-10 text-rose-400" />
-          <h2 className="mt-3 text-xl font-bold text-white">
+          <h2 className="arena-player-heading mt-3 text-xl font-black uppercase">
             Cannot Enter Room
           </h2>
           <p className="mt-2 text-sm text-rose-200">{errorMessage}</p>
-          <Link
-            to="/"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-110"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Home
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {errorMessage.includes('Shop') && (
+              <Link
+                to="/shop"
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-black transition hover:bg-zinc-200"
+              >
+                Visit Shop
+              </Link>
+            )}
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-zinc-900 px-5 py-2.5 text-sm font-bold text-white transition hover:border-white/50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Home
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -120,7 +132,6 @@ export function GameRoomPage() {
   const isWaitingForOpponent =
     gameState.totalPlayerCount < 2 || gameState.matchStatus === 'WAITING';
 
-  // Dynamic perspective: Opponent at top, Current viewer at bottom
   const myPlayer =
     gameState.players.find((p) => p.playerNumber === session?.playerNumber) ??
     gameState.players[0];
@@ -129,14 +140,6 @@ export function GameRoomPage() {
 
   const isGameActive = gameState.matchStatus === 'IN_PROGRESS';
   const isPendingCollection = gameState.matchStatus === 'PENDING_COLLECTION';
-  const isGameCompleted = gameState.matchStatus === 'COMPLETED';
-
-  const activeTurnPlayer = gameState.players.find(
-    (p) => p.playerNumber === gameState.currentTurn
-  );
-  const overallWinner = gameState.winnerId
-    ? gameState.players.find((p) => p.id === gameState.winnerId)
-    : null;
 
   const isMyTurn =
     isGameActive && session?.playerNumber === gameState.currentTurn;
@@ -153,148 +156,94 @@ export function GameRoomPage() {
     highlightedCardIds.add(pendingMatch.opponentCard.playerCardId);
   }
 
-  let turnHintText = '';
-  if (isPendingCollection) {
-    turnHintText = `Match found! Waiting for ${pendingMatch?.winnerName ?? 'winner'} to click GET.`;
-  } else if (isGameCompleted) {
-    turnHintText = overallWinner
-      ? `Game over — ${overallWinner.playerName} wins!`
-      : 'Game over — Draw!';
-  } else if (myRemainingPack <= 0) {
-    turnHintText = 'Your remaining pack is empty.';
-  } else if (isMyTurn) {
-    turnHintText = `Your turn — click NEXT CARD (${myRemainingPack} left)`;
-  } else {
-    turnHintText = `Waiting for ${activeTurnPlayer?.playerName ?? 'opponent'}'s turn...`;
+  const isVoiceConnected = voice.connectionStatus === 'connected';
+  const myPermanentId = formatPermanentId(user?.userCode, myPlayer?.id);
+  const opponentPermanentId = formatPermanentId(undefined, opponentPlayer?.id);
+
+  if (gameState.roomStatus === 'ABANDONED') {
+    return (
+      <div className="relative flex h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#050507] px-4 text-white">
+        <SpaceBackground />
+        <div className="relative z-10 w-full max-w-md rounded-3xl border border-white/20 bg-black/85 p-6 text-center shadow-2xl backdrop-blur-md">
+          <AlertCircle className="mx-auto h-10 w-10 text-zinc-300" />
+          <h2 className="arena-player-heading mt-3 text-xl font-black uppercase">
+            Room Closed
+          </h2>
+          <p className="mt-2 text-sm text-zinc-300">
+            {gameState.lastActionMessage ||
+              'This game room has been closed and voice chat was disconnected.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              disconnectSocket();
+              resetGameStore();
+              navigate('/');
+            }}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-black text-black transition hover:bg-zinc-200"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
   }
 
-  return (
-    <div className="flex min-h-screen flex-col bg-slate-950 px-3 py-3 sm:px-6 sm:py-4">
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3">
-        {/* 1. ROOM HEADER AT THE TOP */}
-        <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-900/90 px-4 py-2.5 backdrop-blur">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-extrabold tracking-wider text-amber-300 uppercase">
-              Greeting Card Game
+  if (isWaitingForOpponent) {
+    return (
+      <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#050507] text-white">
+        <SpaceBackground />
+        <div className="relative z-10 mx-auto flex h-full w-full max-w-xl flex-col justify-between px-4 py-4">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/15 bg-black/80 px-3.5 py-2 backdrop-blur-md">
+            <span className="arena-player-heading text-xs font-black tracking-wider uppercase">
+              Room {gameState.roomCode}
             </span>
-            <span className="text-slate-600">|</span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-400">
-                Room:
-              </span>
-              <span className="font-mono text-sm font-black tracking-widest text-white">
-                {gameState.roomCode}
-              </span>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleCopyCode}
-                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                title="Copy room code"
+                onClick={voice.toggleMicrophone}
+                disabled={!isVoiceConnected || voice.isTogglingMic}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                  !isVoiceConnected
+                    ? 'border-white/10 text-zinc-500'
+                    : voice.micEnabled
+                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/20 bg-zinc-900 text-zinc-300'
+                }`}
               >
-                {copied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                {voice.micEnabled ? (
+                  <Mic className="h-3 w-3" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5" />
+                  <MicOff className="h-3 w-3" />
                 )}
+                {voice.micEnabled ? 'Mic On' : 'Mic Off'}
+              </button>
+              <button
+                type="button"
+                onClick={voice.toggleSpeaker}
+                disabled={!isVoiceConnected}
+                aria-label="Toggle incoming voice audio"
+                className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
+                  voice.speakerEnabled
+                    ? 'border-white/25 bg-zinc-900 text-white'
+                    : 'border-rose-400/50 bg-rose-950/60 text-rose-300'
+                }`}
+              >
+                <Volume2 className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950/70 px-2.5 py-1 font-semibold text-slate-200">
-              <Users className="h-3.5 w-3.5 text-indigo-400" />
-              {gameState.connectedPlayerCount}/{gameState.totalPlayerCount}
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold ${
-                socketConnected
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : 'bg-rose-500/15 text-rose-300'
-              }`}
-            >
-              {socketConnected ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5" /> Live
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5" /> Reconnecting
-                </>
-              )}
-            </span>
-          </div>
-        </header>
-
-        {/* Notices */}
-        {connectionNotice && (
-          <div className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-2 text-center text-xs font-medium text-amber-200">
-            {connectionNotice}
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="flex items-center justify-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-medium text-rose-200"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {collectionNotice && <MatchNotification match={collectionNotice} />}
-
-        {/* Real-Time LiveKit Voice Chat Bar */}
-        {gameState.roomStatus !== 'ABANDONED' && (
-          <VoiceChatBar
-            connectionStatus={voice.connectionStatus}
-            voiceError={voice.voiceError}
-            micError={voice.micError}
-            micEnabled={voice.micEnabled}
-            isTogglingMic={voice.isTogglingMic}
-            speakerEnabled={voice.speakerEnabled}
-            canPlaybackAudio={voice.canPlaybackAudio}
-            audioInputDevices={voice.audioInputDevices}
-            selectedMicDeviceId={voice.selectedMicDeviceId}
-            players={gameState.players}
-            myPlayerId={session?.playerId}
-            playerVoiceMap={voice.playerVoiceMap}
-            onToggleMicrophone={voice.toggleMicrophone}
-            onToggleSpeaker={voice.toggleSpeaker}
-            onEnableAudioPlayback={voice.enableAudioPlayback}
-            onSelectMicrophone={voice.selectMicrophone}
-            onRetryConnection={voice.retryConnection}
-          />
-        )}
-
-        {gameState.roomStatus === 'ABANDONED' ? (
-          <div className="my-auto mx-auto w-full max-w-md rounded-3xl border border-amber-500/35 bg-slate-900/90 p-6 text-center shadow-2xl">
-            <AlertCircle className="mx-auto h-10 w-10 text-amber-400" />
-            <h2 className="mt-3 text-xl font-bold text-white">Room Closed</h2>
-            <p className="mt-2 text-sm text-slate-300">
-              {gameState.lastActionMessage ||
-                'This game room has been closed and voice chat was disconnected.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                disconnectSocket();
-                resetGameStore();
-                navigate('/');
-              }}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-110"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to Home
-            </button>
-          </div>
-        ) : isWaitingForOpponent ? (
-          <div className="my-auto flex flex-col items-center gap-4 py-6">
+          <div className="my-auto overflow-y-auto py-2">
             <WaitingRoom
               gameState={gameState}
               currentPlayerNumber={session?.playerNumber}
               playerVoiceMap={voice.playerVoiceMap}
             />
+          </div>
+
+          <div className="safe-area-pb flex justify-center">
             <button
               type="button"
               disabled={isLeaving}
@@ -305,155 +254,139 @@ export function GameRoomPage() {
               {session?.playerNumber === 1 ? 'Close Room' : 'Leave Lobby'}
             </button>
           </div>
-        ) : (
-          <>
-            {/* 2. OPPONENT'S PLAYER INFORMATION (TOP) */}
-            {opponentPlayer && (
-              <PlayerZone
-                player={opponentPlayer}
-                role="opponent"
-                isActiveTurn={
-                  gameState.currentTurn === opponentPlayer.playerNumber
-                }
-                isGameActive={isGameActive}
-                isPendingCollection={isPendingCollection}
-                isWinner={gameState.winnerId === opponentPlayer.id}
-                voiceState={voice.playerVoiceMap[opponentPlayer.id]}
-              />
-            )}
+        </div>
+      </div>
+    );
+  }
 
-            {/* 3. ONE SHARED CENTRAL CARD-PLAYING AREA */}
-            <main className="relative flex min-h-[450px] flex-1 flex-col items-center justify-center overflow-hidden rounded-[2rem] border-4 border-slate-800 bg-[radial-gradient(circle_at_center,_#0f3b32_0%,_#092323_62%,_#06131a_100%)] px-4 py-6 shadow-[inset_0_0_60px_rgba(0,0,0,0.65),0_18px_40px_rgba(0,0,0,0.55)] ring-1 ring-amber-400/25 sm:min-h-[580px] sm:px-10 sm:py-7">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-3 rounded-[1.5rem] border border-amber-300/15"
-              />
+  return (
+    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#050507] text-white select-none">
+      {/* Stationary Home Page Dark-Space Starfield & Subtle Architectural Grid */}
+      <SpaceBackground />
 
-              {/* Turn / Stack Header Pill */}
-              <div className="relative z-10 mb-3 flex flex-wrap items-center justify-center gap-2 rounded-full border border-amber-300/35 bg-slate-950/90 px-4 py-1 text-xs shadow">
-                {isGameCompleted ? (
-                  <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-300">
-                    <Trophy className="h-3.5 w-3.5" />
-                    {overallWinner
-                      ? `Game Over — ${overallWinner.playerName} Wins (${overallWinner.totalCount} Total)`
-                      : 'Game Over — Draw!'}
-                  </span>
-                ) : isPendingCollection ? (
-                  <span className="inline-flex items-center gap-1.5 font-extrabold text-amber-300">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    MATCH FOUND! Waiting for {pendingMatch?.winnerName} to click GET
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2 font-bold text-slate-200">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Turn #{gameState.turnNumber}</span>
-                    <span className="text-slate-600">•</span>
-                    <span className={isMyTurn ? 'text-amber-300' : 'text-sky-300'}>
-                      {isMyTurn
-                        ? 'Your Turn'
-                        : `${activeTurnPlayer?.playerName}'s Turn`}
-                    </span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-slate-400">
-                      {gameState.sharedBenchCards.length}{' '}
-                      {gameState.sharedBenchCards.length === 1 ? 'card' : 'cards'} in stack
-                    </span>
-                  </span>
-                )}
-              </div>
+      <div className="relative z-10 mx-auto flex h-full w-full max-w-xl flex-col overflow-hidden border-x border-white/10">
+        {/* 1. OPPONENT NAVBAR — TOP */}
+        {opponentPlayer && (
+          <ArenaPlayerNavbar
+            position="top"
+            player={opponentPlayer}
+            permanentId={opponentPermanentId}
+            isActiveTurn={
+              gameState.currentTurn === opponentPlayer.playerNumber
+            }
+            canDraw={false}
+            isDrawing={false}
+            speakerEnabled={voice.speakerEnabled}
+            voiceConnected={isVoiceConnected}
+            voiceState={voice.playerVoiceMap[opponentPlayer.id]}
+            onToggleSpeaker={voice.toggleSpeaker}
+            isArranged={false}
+            onToggleArrange={() => {}}
+          />
+        )}
 
-              {/* Single Shared Overlapping Card Stack */}
-              <div className="relative z-10 w-full">
-                <SharedCardStack
-                  cards={gameState.sharedBenchCards}
-                  highlightedCardIds={highlightedCardIds}
-                />
-              </div>
-            </main>
+        {/* 2. CENTRAL GAMEPLAY AREA */}
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-black/35">
+          {/* Reference Arena Grid Pattern + Radial Depth */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px)',
+              backgroundSize: '28px 28px',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.05)_0%,rgba(0,0,0,0.45)_75%)]"
+          />
 
-            {/* 4. NEXT CARD BUTTON DIRECTLY BELOW THE SHARED CENTRAL CARD STACK */}
-            <div className="flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                onClick={canClickNextCard ? drawCard : undefined}
-                disabled={!canClickNextCard}
-                className={`inline-flex w-full max-w-xs items-center justify-center gap-2 rounded-2xl px-8 py-3.5 text-sm font-black tracking-wider uppercase transition-all ${
-                  canClickNextCard
-                    ? 'cursor-pointer bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/30 hover:brightness-110 active:scale-[0.98]'
-                    : 'cursor-not-allowed border border-slate-700 bg-slate-800/80 text-slate-500'
-                }`}
-              >
-                {isDrawing ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Playing...
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4 fill-current" />
-                    NEXT CARD
-                    <ArrowUpRight className="h-4 w-4" />
-                  </>
-                )}
-              </button>
-              <p className="text-center text-xs font-medium text-slate-400">
-                {turnHintText}
-              </p>
-            </div>
+          {/* Reference Arena Corner Brackets */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2 left-2 z-10 h-4 w-4 border-t-2 border-l-2 border-white/25"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-2 right-2 z-10 h-4 w-4 border-t-2 border-r-2 border-white/25"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2 left-2 z-10 h-4 w-4 border-b-2 border-l-2 border-white/25"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2 bottom-2 z-10 h-4 w-4 border-r-2 border-b-2 border-white/25"
+          />
 
-            {/* 5. CURRENT PLAYER'S INFORMATION (BOTTOM) */}
-            {myPlayer && (
-              <PlayerZone
-                player={myPlayer}
-                role="current"
-                isActiveTurn={gameState.currentTurn === myPlayer.playerNumber}
-                isGameActive={isGameActive}
-                isPendingCollection={isPendingCollection}
-                isWinner={gameState.winnerId === myPlayer.id}
-                voiceState={voice.playerVoiceMap[myPlayer.id]}
-              />
-            )}
-
-            {/* 6. QUIT / CLOSE ROOM BUTTONS NEAR CURRENT PLAYER'S INFORMATION */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
-              {isGameCompleted ? (
-                <Link
-                  to="/"
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-black text-slate-950 uppercase transition hover:brightness-110"
+          {/* Inline Alerts / Notices */}
+          {(connectionNotice ||
+            errorMessage ||
+            voice.micError ||
+            (voice.voiceError && voice.connectionStatus === 'failed')) && (
+            <div className="relative z-20 mx-3 mt-1.5 space-y-1">
+              {(errorMessage ||
+                voice.micError ||
+                (voice.voiceError && voice.connectionStatus === 'failed')) && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/45 bg-rose-950/80 px-2.5 py-1 text-[11px] font-medium text-rose-200"
                 >
-                  Play Again
-                </Link>
-              ) : (
-                <span className="text-[11px] text-slate-500">
-                  All played cards stay upright in the shared central stack
-                </span>
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  <span className="truncate">
+                    {errorMessage || voice.micError || voice.voiceError}
+                  </span>
+                </div>
               )}
-
-              <div className="flex items-center gap-2">
-                {session?.playerNumber === 1 && !isGameCompleted && (
-                  <button
-                    type="button"
-                    disabled={isLeaving}
-                    onClick={() => void handleExitRoom(true)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2.5 text-xs font-bold tracking-wider text-amber-200 uppercase transition hover:bg-amber-500/25 disabled:opacity-60"
-                  >
-                    Close Room
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={isLeaving}
-                  onClick={() => void handleExitRoom(false)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-5 py-2.5 text-xs font-bold tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/25 disabled:opacity-60"
-                >
-                  <LogOut className="h-4 w-4" />
-                  {isLeaving ? 'Leaving...' : 'QUIT'}
-                </button>
-              </div>
+              {connectionNotice && (
+                <div className="rounded-lg border border-white/15 bg-black/75 px-2.5 py-1 text-center text-[11px] font-medium text-zinc-200">
+                  {connectionNotice}
+                </div>
+              )}
             </div>
-          </>
+          )}
+
+          {collectionNotice && (
+            <div className="relative z-20 mx-3 mt-1.5">
+              <MatchNotification match={collectionNotice} />
+            </div>
+          )}
+
+          {/* Shared Central Card Stack */}
+          <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-1 sm:p-2">
+            <SharedCardStack
+              cards={gameState.sharedBenchCards}
+              highlightedCardIds={highlightedCardIds}
+            />
+          </div>
+        </main>
+
+        {/* 3. PLAYER NAVBAR — BOTTOM */}
+        {myPlayer && (
+          <ArenaPlayerNavbar
+            position="bottom"
+            player={myPlayer}
+            permanentId={myPermanentId}
+            isActiveTurn={gameState.currentTurn === myPlayer.playerNumber}
+            canDraw={canClickNextCard}
+            isDrawing={isDrawing}
+            onDrawCard={drawCard}
+            speakerEnabled={voice.speakerEnabled}
+            voiceConnected={isVoiceConnected}
+            voiceState={voice.playerVoiceMap[myPlayer.id]}
+            onToggleSpeaker={voice.toggleSpeaker}
+            isArranged={isArrangeOpen}
+            onToggleArrange={() => setIsArrangeOpen((prev) => !prev)}
+          />
         )}
       </div>
+
+      {/* Middle 50% Card Arrangement Overlay Panel */}
+      <CardArrangementPanel
+        isOpen={isArrangeOpen}
+        onClose={() => setIsArrangeOpen(false)}
+      />
 
       {/* Synchronized MATCH FOUND! Popup */}
       {isPendingCollection && pendingMatch && (

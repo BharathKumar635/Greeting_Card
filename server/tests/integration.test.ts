@@ -398,4 +398,96 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(byId.get('thalapathy_vijay')).toBe('/cards/vijaythala.jpg');
     expect(byId.get('raghava')).toBe('/cards/ragava.webp');
   });
+
+  it('prevents the same user from playing against themselves via REST, Socket.IO, and second sessions while preserving legitimate reconnection', async () => {
+    const createRes = await request(baseUrl)
+      .post('/api/rooms')
+      .set('Cookie', p1Cookie)
+      .send({ playerName: 'Host Self', sessionToken: 'self-play-p1' });
+    expect(createRes.status).toBe(201);
+    const roomCode: string = createRes.body.data.roomCode;
+    createdRoomCodes.push(roomCode);
+
+    const EXPECTED_MSG =
+      'You cannot play against yourself. Ask another player to join your room.';
+
+    // 1. Same user in another tab (different sessionToken) blocked via REST
+    const restSelfJoin = await request(baseUrl)
+      .post('/api/rooms/join')
+      .set('Cookie', p1Cookie)
+      .send({
+        roomCode,
+        playerName: 'Host Tab 2',
+        sessionToken: 'self-play-tab2',
+      });
+    expect(restSelfJoin.status).toBe(409);
+    expect(restSelfJoin.body.error.code).toBe('SELF_PLAY_NOT_ALLOWED');
+    expect(restSelfJoin.body.error.message).toBe(EXPECTED_MSG);
+
+    // 2. Same user blocked via Socket.IO join_room from a second tab/sessionToken
+    const socketTab2 = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p1Cookie },
+    });
+    await new Promise<void>((r) => socketTab2.on('connect', () => r()));
+
+    const sockSelfAck = await new Promise<{
+      ok: boolean;
+      error?: { code: string; message: string };
+    }>((r) =>
+      socketTab2.emit(
+        'join_room',
+        { roomCode, sessionToken: 'self-play-sock-tab2' },
+        r
+      )
+    );
+    expect(sockSelfAck.ok).toBe(false);
+    expect(sockSelfAck.error?.code).toBe('SELF_PLAY_NOT_ALLOWED');
+    expect(sockSelfAck.error?.message).toBe(EXPECTED_MSG);
+
+    // 3. Same user reconnecting with their ORIGINAL sessionToken succeeds
+    const socketTab1 = ioc(baseUrl, {
+      transports: ['websocket'],
+      extraHeaders: { cookie: p1Cookie },
+    });
+    await new Promise<void>((r) => socketTab1.on('connect', () => r()));
+    const reconnectAck = await new Promise<{
+      ok: boolean;
+      playerNumber?: number;
+    }>((r) =>
+      socketTab1.emit(
+        'join_room',
+        { roomCode, sessionToken: 'self-play-p1' },
+        r
+      )
+    );
+    expect(reconnectAck.ok).toBe(true);
+    expect(reconnectAck.playerNumber).toBe(1);
+
+    // 4. Room still has only 1 player until a DIFFERENT user joins
+    const roomBeforeP2 = await prisma.gameRoom.findUniqueOrThrow({
+      where: { roomCode },
+      include: { players: true },
+    });
+    expect(roomBeforeP2.players).toHaveLength(1);
+
+    // 5. Another authenticated user (p2Cookie) CAN join and start the match
+    const p2JoinRes = await request(baseUrl)
+      .post('/api/rooms/join')
+      .set('Cookie', p2Cookie)
+      .send({ roomCode, playerName: 'Real Opponent', sessionToken: 'self-play-p2' });
+    expect(p2JoinRes.status).toBe(200);
+
+    const roomAfterP2 = await prisma.gameRoom.findUniqueOrThrow({
+      where: { roomCode },
+      include: { players: true },
+    });
+    expect(roomAfterP2.players).toHaveLength(2);
+    expect(roomAfterP2.players[0].userId).not.toBe(
+      roomAfterP2.players[1].userId
+    );
+
+    socketTab1.disconnect();
+    socketTab2.disconnect();
+  });
 });

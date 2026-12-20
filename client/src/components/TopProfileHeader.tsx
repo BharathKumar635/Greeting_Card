@@ -6,13 +6,22 @@ import { getUserInitials } from '../utils/playerProfile';
 interface TopProfileHeaderProps {
   user: AuthUser;
   displayName?: string;
+  coins?: number;
+  diamonds?: number;
+  level?: number;
 }
 
 /**
  * Independent floating dark-space HUD controls (Profile upper-left, Coins/Diamonds/Settings upper-right,
  * plus separate Online Friends and Rewards chips).
  */
-export function TopProfileHeader({ user, displayName }: TopProfileHeaderProps) {
+export function TopProfileHeader({
+  user,
+  displayName,
+  coins = 0,
+  diamonds = 0,
+  level = 1,
+}: TopProfileHeaderProps) {
   const navigate = useNavigate();
   const shownName = (displayName && displayName.trim()) || user.name;
   const initials = getUserInitials(shownName);
@@ -40,7 +49,7 @@ export function TopProfileHeader({ user, displayName }: TopProfileHeaderProps) {
               {shownName}
             </span>
             <span className="text-[10px] font-semibold tracking-wider text-zinc-400">
-              Lv. 1
+              Lv. {level} • {user.userCode}
             </span>
           </span>
         </button>
@@ -63,7 +72,7 @@ export function TopProfileHeader({ user, displayName }: TopProfileHeaderProps) {
           <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 py-1 pr-1 pl-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.85)] backdrop-blur-md">
             <Coins className="h-3.5 w-3.5 text-amber-300 sm:h-4 sm:w-4" />
             <span className="text-[11px] font-extrabold tabular-nums text-white sm:text-xs">
-              0
+              {coins.toLocaleString()}
             </span>
             <button
               type="button"
@@ -80,7 +89,7 @@ export function TopProfileHeader({ user, displayName }: TopProfileHeaderProps) {
           <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 py-1 pr-1 pl-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.85)] backdrop-blur-md">
             <Gem className="h-3.5 w-3.5 text-sky-300 sm:h-4 sm:w-4" />
             <span className="text-[11px] font-extrabold tabular-nums text-white sm:text-xs">
-              0
+              {diamonds.toLocaleString()}
             </span>
             <button
               type="button"
