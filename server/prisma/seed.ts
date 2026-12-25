@@ -1,6 +1,9 @@
 import 'dotenv/config';
+import fs from 'fs';
+import path from 'path';
 import { CardCategory } from '@prisma/client';
 import { prisma } from '../src/prisma/client';
+import { importCardsFromManifest } from './importCards';
 
 interface CharacterSeed {
   characterId: string;
@@ -274,6 +277,23 @@ export async function seedCards() {
         },
       });
       count += 1;
+    }
+  }
+
+  const manifests: Array<{ filename: string; codePrefix: string }> = [
+    { filename: 'card-import-manifest.csv', codePrefix: 'BUNDLE' },
+    { filename: 'additional-card-import-manifest.csv', codePrefix: 'ADD' },
+  ];
+
+  for (const item of manifests) {
+    const manifestPath = path.resolve(__dirname, item.filename);
+    if (fs.existsSync(manifestPath)) {
+      const bundleReport = await importCardsFromManifest({
+        manifestPath,
+        codePrefix: item.codePrefix,
+        verifyClientPublicFiles: false,
+      });
+      count += bundleReport.insertedCount;
     }
   }
 

@@ -382,7 +382,7 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
 
     const cards: Array<{ characterId: string; imageUrl: string }> =
       cardsRes.body.data.cards;
-    expect(cards).toHaveLength(12);
+    expect(cards.length).toBeGreaterThanOrEqual(31);
 
     const byId = new Map(cards.map((c) => [c.characterId, c.imageUrl]));
     expect(byId.get('prabhas')).toBe('/cards/prabhas.jpeg');
@@ -397,6 +397,14 @@ describe('Multiplayer Room, Accumulated Playing Piles, Match Found Popup, GET & 
     expect(byId.get('rajinikanth')).toBe('/cards/rajini.jpg');
     expect(byId.get('thalapathy_vijay')).toBe('/cards/vijaythala.jpg');
     expect(byId.get('raghava')).toBe('/cards/ragava.webp');
+    expect(byId.get('pawan_kalyan')).toBe('/cards/061-pk1.jpg');
+    expect(byId.get('nani')).toBe('/cards/049-nani1.jpg');
+    expect(byId.get('venkatesh')).toBe('/cards/108-venky1.jpg');
+    expect(byId.has('kartikeya')).toBe(true);
+    expect(byId.has('akhil_akkineni')).toBe(true);
+    expect(byId.has('brahmanandam')).toBe(true);
+    expect(byId.has('ram_pothineni')).toBe(true);
+    expect(byId.has('varun_tej')).toBe(true);
   });
 
   it('prevents the same user from playing against themselves via REST, Socket.IO, and second sessions while preserving legitimate reconnection', async () => {

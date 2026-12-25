@@ -61,8 +61,8 @@
 }
 
 :root {
-  --arena-card-w: min(88vw, 430px);
-  --arena-card-h: min(63dvh, 550px);
+  --arena-card-w: min(92vw, 470px);
+  --arena-card-h: min(68dvh, 610px);
 }
 
 .arena-card-dimensions {
@@ -81,8 +81,8 @@
 
 @media (min-width: 640px) {
   :root {
-    --arena-card-w: min(86vw, 450px);
-    --arena-card-h: min(64dvh, 570px);
+    --arena-card-w: min(90vw, 500px);
+    --arena-card-h: min(70dvh, 640px);
   }
 }
 

@@ -33,7 +33,7 @@ export function SharedCardStack({
     >
       <div
         ref={scrollRef}
-        className="relative flex max-h-full w-full max-w-[500px] justify-center overflow-x-hidden overflow-y-auto px-2 py-2"
+        className="relative flex max-h-full w-full max-w-[540px] justify-center overflow-x-hidden overflow-y-auto px-2 py-1"
       >
         {cards.length === 0 ? (
           <div className="arena-card-dimensions flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/20 bg-black/45 p-6 text-center backdrop-blur-sm">
