@@ -1,7 +1,8 @@
 import { CardStatus, Prisma } from '@prisma/client';
-import { buildShuffledPack } from '../game/deck';
+import { buildMatchPackFromOwnedInventory } from '../game/deck';
 import { resolveCollectMatchAction, resolveDrawAction } from '../game/engine';
 import {
+  reconcileOrderedCardIds,
   settleMatchCompletionRewardsTx,
   syncRoundCollectionToInventoryTx,
 } from './accountService';
@@ -28,10 +29,11 @@ import { normalizeRoomCode } from '../utils/roomCode';
 
 type TxClient = Prisma.TransactionClient;
 
-async function buildPlayerMatchPool(
+async function buildPlayerMatchPack(
   tx: TxClient,
-  playerId: string
-): Promise<Array<{ id: string }>> {
+  playerId: string,
+  packSize = GAME_RULES.PACK_SIZE
+): Promise<string[]> {
   const player = await tx.gamePlayer.findUnique({
     where: { id: playerId },
     select: { userId: true },
@@ -44,33 +46,38 @@ async function buildPlayerMatchPool(
     );
   }
 
-  const ownedRows = await tx.userCard.findMany({
-    where: {
-      userId: player.userId,
-      quantity: { gt: 0 },
-    },
-    select: {
-      cardId: true,
-      quantity: true,
-    },
-    orderBy: { cardId: 'asc' },
-  });
+  const [ownedRows, arrangement] = await Promise.all([
+    tx.userCard.findMany({
+      where: {
+        userId: player.userId,
+        quantity: { gt: 0 },
+      },
+      select: {
+        cardId: true,
+        quantity: true,
+      },
+      orderBy: { cardId: 'asc' },
+    }),
+    tx.userCardArrangement.findUnique({
+      where: { userId: player.userId },
+      select: { orderedCardIds: true },
+    }),
+  ]);
 
-  const expandedOwned: Array<{ id: string }> = [];
-  for (const row of ownedRows) {
-    for (let i = 0; i < row.quantity; i += 1) {
-      expandedOwned.push({ id: row.cardId });
-    }
-  }
-
-  if (expandedOwned.length < GAME_RULES.MIN_CARDS_TO_PLAY) {
+  const totalOwned = ownedRows.reduce((sum, row) => sum + row.quantity, 0);
+  if (totalOwned < GAME_RULES.MIN_CARDS_TO_PLAY) {
     throw new InvalidActionError(
       GAME_RULES.MIN_CARDS_TO_PLAY_MESSAGE,
       'INSUFFICIENT_CARDS_TO_PLAY'
     );
   }
 
-  return expandedOwned;
+  const reconciledOrder =
+    arrangement && arrangement.orderedCardIds.length > 0
+      ? reconcileOrderedCardIds(ownedRows, arrangement.orderedCardIds)
+      : null;
+
+  return buildMatchPackFromOwnedInventory(ownedRows, reconciledOrder, packSize);
 }
 
 export async function initializeMatchCardsTx(
@@ -87,31 +94,28 @@ export async function initializeMatchCardsTx(
     return;
   }
 
-  const [pool1, pool2] = await Promise.all([
-    buildPlayerMatchPool(tx, player1Id),
-    buildPlayerMatchPool(tx, player2Id),
+  const [pack1, pack2] = await Promise.all([
+    buildPlayerMatchPack(tx, player1Id, GAME_RULES.PACK_SIZE),
+    buildPlayerMatchPack(tx, player2Id, GAME_RULES.PACK_SIZE),
   ]);
-
-  const pack1 = buildShuffledPack(pool1, GAME_RULES.PACK_SIZE);
-  const pack2 = buildShuffledPack(pool2, GAME_RULES.PACK_SIZE);
 
   const playerCardsData: Prisma.PlayerCardCreateManyInput[] = [];
 
-  pack1.forEach((card, index) => {
+  pack1.forEach((cardId, index) => {
     playerCardsData.push({
       matchId,
       playerId: player1Id,
-      cardId: card.id,
+      cardId,
       position: index,
       status: CardStatus.IN_PACK,
     });
   });
 
-  pack2.forEach((card, index) => {
+  pack2.forEach((cardId, index) => {
     playerCardsData.push({
       matchId,
       playerId: player2Id,
-      cardId: card.id,
+      cardId,
       position: index,
       status: CardStatus.IN_PACK,
     });

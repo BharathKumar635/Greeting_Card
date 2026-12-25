@@ -332,15 +332,27 @@ describe('Permanent User Accounts, Starter Rewards, Wallet, Inventory, Security 
     const p2 = room.players[1];
     const matchId = room.match!.id;
 
-    const prabhasCard = await prisma.card.findFirstOrThrow({
-      where: { characterId: 'prabhas' },
+    const prabhasOwned = await prisma.userCard.findFirstOrThrow({
+      where: {
+        userId: p1.userId!,
+        quantity: { gt: 0 },
+        card: { characterId: 'prabhas' },
+      },
+      include: { card: true },
     });
+    const arjunOwned = await prisma.userCard.findFirstOrThrow({
+      where: {
+        userId: p1.userId!,
+        quantity: { gt: 0 },
+        card: { characterId: 'allu_arjun' },
+      },
+      include: { card: true },
+    });
+    const prabhasCard = prabhasOwned.card;
     const maheshCard = await prisma.card.findFirstOrThrow({
       where: { characterId: 'mahesh_babu' },
     });
-    const arjunCard = await prisma.card.findFirstOrThrow({
-      where: { characterId: 'allu_arjun' },
-    });
+    const arjunCard = arjunOwned.card;
 
     await prisma.playerCard.update({
       where: { matchId_playerId_position: { matchId, playerId: p1.id, position: 0 } },

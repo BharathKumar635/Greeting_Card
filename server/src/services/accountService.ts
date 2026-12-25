@@ -5,6 +5,7 @@ import {
   WalletCurrency,
   WalletTransactionType,
 } from '@prisma/client';
+import { shuffleArray } from '../game/deck';
 import { GAME_RULES } from '../game/rules';
 import { prisma } from '../prisma/client';
 import {
@@ -176,7 +177,32 @@ export function buildStarterCardAllocation(
   }
 
   if (catalogCards.length >= targetTotal) {
-    return catalogCards.slice(0, targetTotal).map((card) => ({
+    // Shuffle the entire uploaded catalog so late-sorted heroes/batches are
+    // represented equally, covering every unique characterId first before
+    // sampling remaining distinct designs up to targetTotal.
+    const shuffled = shuffleArray(catalogCards);
+    const selected: Card[] = [];
+    const seenCardIds = new Set<string>();
+    const seenCharacters = new Set<string>();
+
+    for (const card of shuffled) {
+      if (selected.length >= targetTotal) break;
+      if (!seenCharacters.has(card.characterId)) {
+        seenCharacters.add(card.characterId);
+        seenCardIds.add(card.id);
+        selected.push(card);
+      }
+    }
+
+    for (const card of shuffled) {
+      if (selected.length >= targetTotal) break;
+      if (!seenCardIds.has(card.id)) {
+        seenCardIds.add(card.id);
+        selected.push(card);
+      }
+    }
+
+    return selected.map((card) => ({
       cardId: card.id,
       quantity: 1,
     }));
@@ -185,7 +211,7 @@ export function buildStarterCardAllocation(
   const baseQty = Math.floor(targetTotal / catalogCards.length);
   const remainder = targetTotal % catalogCards.length;
 
-  return catalogCards.map((card, index) => ({
+  return shuffleArray(catalogCards).map((card, index) => ({
     cardId: card.id,
     quantity: baseQty + (index < remainder ? 1 : 0),
   }));
@@ -1007,4 +1033,163 @@ export async function saveArrangedInventoryOrderForUser(
       updatedAt: saved.updatedAt.toISOString(),
     };
   });
+}
+
+export interface UserCatalogAuditEntry {
+  userId: string;
+  userCode: string;
+  name: string;
+  starterCardsGranted: boolean;
+  uniqueOwnedTotal: number;
+  uniqueUploadedOwned: number;
+  totalQuantityOwned: number;
+  missingUploadedCount: number;
+  missingUploadedCardIds: string[];
+}
+
+export interface CatalogCoverageAuditReport {
+  totalCatalogCards: number;
+  uploadedCatalogCards: number;
+  nonUploadedPlaceholderCards: number;
+  users: UserCatalogAuditEntry[];
+}
+
+/**
+ * Audits every user's UserCard inventory against the complete uploaded Card catalog (/cards/).
+ */
+export async function auditUserCatalogCoverage(
+  db: TxClient | typeof prisma = prisma
+): Promise<CatalogCoverageAuditReport> {
+  const [totalCatalogCards, uploadedCatalog, users] = await Promise.all([
+    db.card.count(),
+    getUploadedCatalogCardsTx(db),
+    db.user.findMany({
+      select: {
+        id: true,
+        userCode: true,
+        name: true,
+        wallet: { select: { starterCardsGranted: true } },
+        inventory: {
+          select: { cardId: true, quantity: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    }),
+  ]);
+
+  const uploadedIds = new Set(uploadedCatalog.map((c) => c.id));
+
+  const userEntries: UserCatalogAuditEntry[] = users.map((u) => {
+    const existingRecordSet = new Set(u.inventory.map((r) => r.cardId));
+    const activeRows = u.inventory.filter((r) => r.quantity > 0);
+    const activeOwnedSet = new Set(activeRows.map((r) => r.cardId));
+    const uniqueUploadedOwned = activeRows.filter((r) =>
+      uploadedIds.has(r.cardId)
+    ).length;
+    const totalQuantityOwned = activeRows.reduce((s, r) => s + r.quantity, 0);
+    const missingUploadedCardIds = uploadedCatalog
+      .filter((c) => !existingRecordSet.has(c.id))
+      .map((c) => c.id);
+
+    return {
+      userId: u.id,
+      userCode: u.userCode,
+      name: u.name,
+      starterCardsGranted: Boolean(u.wallet?.starterCardsGranted),
+      uniqueOwnedTotal: activeOwnedSet.size,
+      uniqueUploadedOwned,
+      totalQuantityOwned,
+      missingUploadedCount: missingUploadedCardIds.length,
+      missingUploadedCardIds,
+    };
+  });
+
+  return {
+    totalCatalogCards,
+    uploadedCatalogCards: uploadedCatalog.length,
+    nonUploadedPlaceholderCards: totalCatalogCards - uploadedCatalog.length,
+    users: userEntries,
+  };
+}
+
+export interface SyncMissingCardsReport {
+  uploadedCatalogCards: number;
+  usersChecked: number;
+  usersUpdated: number;
+  totalMissingCardsInserted: number;
+  perUser: Array<{
+    userCode: string;
+    name: string;
+    missingBefore: number;
+    insertedCount: number;
+    missingAfter: number;
+  }>;
+}
+
+/**
+ * Explicitly inserts quantity = 1 UserCard rows ONLY for uploaded catalog cardIds
+ * that are completely missing from starter-granted users' inventories.
+ * Never modifies existing UserCard quantities, never duplicates existing cards,
+ * and skips users without starterCardsGranted = true.
+ */
+export async function syncMissingUploadedCardsForExistingUsers(
+  targetUserIds?: readonly string[]
+): Promise<SyncMissingCardsReport> {
+  const beforeAudit = await auditUserCatalogCoverage(prisma);
+  const now = new Date();
+  let usersUpdated = 0;
+  let totalMissingCardsInserted = 0;
+  const perUser: SyncMissingCardsReport['perUser'] = [];
+
+  for (const userEntry of beforeAudit.users) {
+    if (targetUserIds && !targetUserIds.includes(userEntry.userId)) {
+      continue;
+    }
+
+    if (!userEntry.starterCardsGranted) {
+      continue;
+    }
+
+    if (userEntry.missingUploadedCardIds.length === 0) {
+      perUser.push({
+        userCode: userEntry.userCode,
+        name: userEntry.name,
+        missingBefore: 0,
+        insertedCount: 0,
+        missingAfter: 0,
+      });
+      continue;
+    }
+
+    const result = await prisma.userCard.createMany({
+      data: userEntry.missingUploadedCardIds.map((cardId) => ({
+        userId: userEntry.userId,
+        cardId,
+        quantity: 1,
+        acquiredAt: now,
+      })),
+      skipDuplicates: true,
+    });
+
+    if (result.count > 0) {
+      usersUpdated += 1;
+      totalMissingCardsInserted += result.count;
+    }
+
+    perUser.push({
+      userCode: userEntry.userCode,
+      name: userEntry.name,
+      missingBefore: userEntry.missingUploadedCount,
+      insertedCount: result.count,
+      missingAfter: userEntry.missingUploadedCount - result.count,
+    });
+  }
+
+  return {
+    uploadedCatalogCards: beforeAudit.uploadedCatalogCards,
+    usersChecked: perUser.length,
+    usersUpdated,
+    totalMissingCardsInserted,
+    perUser,
+  };
 }
